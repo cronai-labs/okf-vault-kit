@@ -50,10 +50,14 @@ The same fallback catches a qmd that is installed but has not indexed anything y
 otherwise holds machine state (the graph, the bridge's audit log, proposals, the agent-settings
 manifest). It is named after the tool now, so neither the OKF format nor another tool claims the
 name, hidden so Obsidian does not list it, and at the root so `.kit/` can be ignored and denied whole.
-The kit still reads `.kit/config.yml`, with a warning on stderr, while there is no
-`.okf-vault-kit.yaml`; with both present the new file is in force, and `doctor` and `validate` say
-the old one is ignored. A broken `.okf-vault-kit.yaml` hides everything as a broken `.kit/config.yml`
-did; the kit never falls back to the old file past a new one it cannot read.
+There is no fallback to the old place. After upgrading, a vault whose config is still at
+`.kit/config.yml` is refused until `kit.py config migrate --apply` runs: every reader treats it as a
+broken config and names that fix. `validate` reports an error and exits 1, doctor's `kit config` row
+shows a failure, `index`, the graph and the bridge hide every note, and `policy export`,
+`agent-settings` and `init --force` refuse and write nothing. The provider settings in the old file
+(`providers:`, `collection:`) are not read either. With both files present the new file is in
+force, and `doctor` and `validate` say the old one is ignored. A broken `.okf-vault-kit.yaml` hides
+everything; the kit never passes over it to the old file.
 `kit.py config migrate --vault ~/Notes/vault` previews the move, and `--apply` makes it: the file
 keeps its bytes, the `.kit/*` and `!.kit/config.yml` rules `init` wrote into the vault's `.gitignore`
 become one `.kit/`, and the rest of that file is left as it is. With both files present it refuses
@@ -62,8 +66,9 @@ an old file with the same bytes as the new one, which a run stopped between its 
 removed without `--force`. A second run says there is nothing to do. `--apply` refuses the kit's own
 sample vault unless `--vault` names it. A kit up to 0.3 reads only `.kit/config.yml` and applies no
 floors once it is gone: upgrade the kit on every machine that uses the vault, and restart any
-running bridge, before you migrate and push. [vault-guide.md](vault-guide.md#sync-and-safety) has
-the git side.
+running bridge, before you push the move. Then re-run `kit.py agent-settings claude-code --apply`:
+it refuses until the move, and settings from an older kit do not protect the new file.
+[vault-guide.md](vault-guide.md#sync-and-safety) has the git side.
 
 The `llm` slot has one provider because it does not need more: LM Studio, llama.cpp's
 `llama-server`, Ollama and vLLM all speak the same API. Point `KIT_LLM_BASE_URL` at whichever you
