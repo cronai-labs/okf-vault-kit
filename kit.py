@@ -586,23 +586,26 @@ def cmd_validate(args) -> int:
     # OKF v0.2 §11 lists what a consumer MUST NOT reject a bundle for, and broken cross-links and
     # a missing index.md are both on that list. So conformance decides the default exit code: a
     # bundle can be conformant and still be a mess, and only the first is ours to assert. Our own
-    # rules are gated by --strict, which is what `make lint` and CI run. One exception: an alias
-    # onto `sensitivity` is a confidentiality misconfiguration, not hygiene, and fails either way
-    # (#121, the owner's decision) — the ontology reserves `sensitivity`, so every reader ignores the
-    # alias and serves the notes it was meant to hide.
+    # rules are gated by --strict, which is what `make lint` and CI run. Two exceptions fail either
+    # way. An alias onto `sensitivity` is a confidentiality misconfiguration, not hygiene (#121, the
+    # owner's decision): the ontology reserves `sensitivity`, so every reader ignores the alias and
+    # serves the notes it was meant to hide. And a config only at `.kit/config.yml` (#135): every
+    # reader refuses it, and `config migrate` is the fix its error names.
     conformance_failed = bool(okf.errors)
     security_failed = bool(onto_file.refused)
-    # A config only at `.kit/config.yml` (#135) fails either way too: every reader refuses it, and
-    # `config migrate` is the fix the error above names.
     moved_failed = kitlib.config_moved(vault) is not None
-    hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file) or bool(okf.warnings)
+    hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file and not (moved_failed and r is floors))
+                      or bool(okf.warnings)
                       or len(onto_file.errors) > len(onto_file.refused) or bool(onto_file.warnings))
     if security_failed:
         print(f"\nerror: the alias of `sensitivity` in {kitgraph.ONTOLOGY_REL} (above) is ignored, since the "
               "ontology reserves `sensitivity`: every reader judges the note's raw `sensitivity:` line instead. That is a "
               "confidentiality misconfiguration, not a style rule, so it fails `validate` with or without --strict.")
+    if moved_failed:
+        print(f"\nerror: the kit config is still at {kitlib.LEGACY_CONFIG_REL} (above), which every reader refuses "
+              f"since #135, so it fails `validate` with or without --strict; run `{kitlib.CONFIG_MIGRATE} --apply`.")
     if hygiene_failed and not args.strict:
-        print(f"\nnote: the {'other ' if security_failed else ''}findings above outside `OKF conformance` are "
+        print(f"\nnote: the {'other ' if security_failed or moved_failed else ''}findings above outside `OKF conformance` are "
               "this kit's rules, not the spec's — OKF v0.2 §11 forbids rejecting a bundle for them, so they do "
               "not set the exit code. Run `validate --strict` to fail on them too (this is what CI runs).")
     return 1 if conformance_failed or security_failed or moved_failed or (args.strict and hygiene_failed) else 0

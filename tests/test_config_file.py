@@ -215,10 +215,19 @@ class Readers(_Vault):
         to_old_place(self.v)
 
     def test_validate_reports_it_as_an_error_and_exits_1(self):
+        (self.v / NO_FM_REL).unlink()          # the fixture's one conformance error: the exit code is the config's
+        self.assertEqual(run("validate", "--vault", str(self.v)).returncode, 1)
+        (self.v / OLD).replace(self.v / NEW)
+        self.assertEqual(run("validate", "--vault", str(self.v)).returncode, 0, "the same vault, moved: no error")
+        to_old_place(self.v)
         for flags in ((), ("--strict",)):
             r = run("validate", "--vault", str(self.v), *flags)
             self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
             self.assertRegex(r.stdout, f"(?m)^ERROR  {re.escape(MOVED_ERROR)} — until this is fixed every reader")
+            self.assertIn("so it fails `validate` with or without --strict; run `kit.py config migrate --apply`", r.stdout)
+            self.assertNotIn("note: the findings above", r.stdout, "never also told it does not set the exit code")
+            if not flags:
+                self.assertIn("note: the other findings above", r.stdout, "the fixture's ontology finding")
             self.assertNotIn("Traceback", r.stderr)
 
     def test_index_graph_and_the_bridge_fail_closed_as_for_a_broken_config(self):
