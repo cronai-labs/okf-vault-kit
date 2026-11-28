@@ -196,12 +196,14 @@ def cmd_doctor(args) -> int:
         # No paths from inside the vault in this row: the report goes out, and the paths are confidential.
         where, state = kitagent.doctor_row(vault)
         rows.append(("agent settings (claude-code)", where, state))
-        # Which config file is in force (#135): the old place still works, and a leftover old file
-        # beside the new one looks like policy but is not.
+        # Which config file is in force (#135): a config only at the old place is refused with the fix,
+        # and a leftover old file beside the new one looks like policy but is not.
         # A broken file is said first: every reader then hides every note. Without the reason, which
         # can quote the file, since the report leaves the machine.
-        notice = kitlib.config_notice(vault)
-        if kitlib.confidentiality_config_error(vault):
+        notice, moved = kitlib.config_notice(vault), kitlib.config_moved(vault)
+        if moved:
+            state = f"FAIL: {moved} — every reader hides every note until then"
+        elif kitlib.confidentiality_config_error(vault):
             state = (f"WARNING: {kitlib.config_rel(vault)} is broken — every reader hides every note until it is "
                      "fixed (`kit.py validate` says why)" + (f"; {notice}" if notice else ""))
         elif notice:
@@ -242,11 +244,9 @@ _GIT_PROBES = {
     "plugin settings": (".obsidian/plugins/okf-kit-probe/data.json",),
 }
 # The fix picks files by the ignore rules, not by folder, so it never untracks a file the user
-# re-included (one plugin's data.json). A config still at `.kit/config.yml` is moved out first: it
-# holds the floors a clone needs, and `.kit/` is machine state only since #135, so the plain rule
-# ignores it. No glob in it either: the report's redactor reads `*/data.json` as an absolute path.
-_GIT_FIX = (f"`{kitlib.CONFIG_MIGRATE} --apply` if the config is still at {kitlib.LEGACY_CONFIG_REL}, then "
-            "`git rm --cached` on each file `git ls-files -ci --exclude-standard` lists in the vault")
+# re-included (one plugin's data.json). No glob in it: the report's redactor reads `*/data.json` as
+# an absolute path.
+_GIT_FIX = "`git rm --cached` on each file `git ls-files -ci --exclude-standard` lists in the vault"
 
 
 def _git(git: str, vault: Path, *args: str, stdin: str | None = None) -> subprocess.CompletedProcess | None:
@@ -280,10 +280,8 @@ def _vault_git_row(vault: Path) -> str | None:
     # covers it. -v -n: one record per path, naming the deciding pattern (empty when none matches),
     # so a re-included path (`!...`) is told apart from one no rule covers.
     # The config is asked about whether it exists or not: a rule that ignores it drops the floors from
-    # every clone, and from the first commit once the file is written. A config still at its old place
-    # is asked about too: the plain `.kit/` rule ignores it, and it is the file in force (#135).
-    legacy = kitlib.config_rel(vault) == kitlib.LEGACY_CONFIG_REL
-    configs = (kitlib.CONFIG_REL, kitlib.LEGACY_CONFIG_REL) if legacy else (kitlib.CONFIG_REL,)
+    # every clone, and from the first commit once the file is written.
+    configs = (kitlib.CONFIG_REL,)
     verdict = _git(git, vault, "check-ignore", "--no-index", "-v", "-n", "--stdin", "-z",
                    stdin="".join(f"{p}\0" for p in (*probes, *tracked_paths, *configs)))
     if verdict is None or verdict.returncode not in (0, 1):
@@ -298,13 +296,6 @@ def _vault_git_row(vault: Path) -> str | None:
     # Tracked and re-included is the user's choice; tracked and ignored, or with no rule, is the leak.
     n_tracked = len([p for p in tracked_paths if not pattern[p].startswith("!")])
     parts = []
-    if legacy and kitlib.LEGACY_CONFIG_REL in hit:
-        # Tracked, a clone still has it, until the `git rm --cached` fix below untracks it.
-        held = ("but tracked, and is the config in force — once untracked, as the fix for .kit/ files does, a "
-                "clone would lose" if kitlib.LEGACY_CONFIG_REL in tracked_paths else
-                "and is the config in force — a clone would lose")
-        parts.append(f"WARNING: {kitlib.LEGACY_CONFIG_REL} is ignored by git {held} the confidentiality floors, path "
-                     f"rules and open folders it declares; move it out of .kit/ with `{kitlib.CONFIG_MIGRATE} --apply`")
     if kitlib.CONFIG_REL in hit:
         parts.append(f"WARNING: {kitlib.CONFIG_REL} is ignored by git — a clone would lose the confidentiality "
                      "floors, path rules and open folders it declares; remove the rule that ignores it "
@@ -380,12 +371,11 @@ def _template_state(root: Path):
 def _copy_template_config(target: Path) -> None:
     """Copy the template's `.okf-vault-kit.yaml`, if it ships one.
 
-    Never when the vault has a config of its own, at either place: under `init --force` that would
-    swap its confidential folders for the template's, and open what it hid without a word. A copy
-    beside a `.kit/config.yml` would win over it (#135), with the same effect.
+    Never when the vault has a config of its own: under `init --force` that would swap its
+    confidential folders for the template's, and open what it hid without a word.
     """
     src = TEMPLATE_VAULT / kitlib.CONFIG_REL
-    if src.is_file() and not any(kitlib._present(target / rel) for rel in (kitlib.CONFIG_REL, kitlib.LEGACY_CONFIG_REL)):
+    if src.is_file() and not kitlib._present(target / kitlib.CONFIG_REL):
         shutil.copyfile(src, target / kitlib.CONFIG_REL)
 
 # Written from code, not shipped as `vault/.gitignore`: `copytree` overwrites what it copies, so a
@@ -406,28 +396,24 @@ VAULT_GITIGNORE = """\
 
 
 def _write_vault_gitignore(target: Path) -> None:
-    """Give a new vault the ignore file it needs before its first `git add .`; never touch an existing one.
-
-    A vault whose config is still at `.kit/config.yml` (`init --force` over a vault from before #135)
-    gets the block a kit before #135 wrote, which keeps that file in git: the plain `.kit/` rule would
-    ignore it and drop its floors from every clone. `config migrate` turns that block into `.kit/`.
-    """
+    """Give a new vault the ignore file it needs before its first `git add .`; never touch an existing one."""
     gi = target / ".gitignore"
     if gi.exists() or gi.is_symlink():
         print("kept the existing .gitignore — the lines a vault needs are in docs/vault-guide.md (Sync and safety)")
         return
-    config, text = kitlib.config_rel(target), VAULT_GITIGNORE
-    if config == kitlib.LEGACY_CONFIG_REL:
-        text = text.replace(f"\n{_NEW_KIT_RULE}\n", f"\n{_OLD_KIT_RULE}\n{_OLD_KEEP_COMMENT}\n{_OLD_KEEP_RULE}\n", 1)
-    gi.write_text(text, encoding="utf-8", newline="\n")
+    gi.write_text(VAULT_GITIGNORE, encoding="utf-8", newline="\n")
     print("wrote .gitignore — keeps .kit/ state, Obsidian's workspace and cache, and plugin settings out of git; "
-          f"{config} stays in" + (f" until `{kitlib.CONFIG_MIGRATE} --apply` moves it" if config != kitlib.CONFIG_REL else ""))
+          f"{kitlib.CONFIG_REL} stays in")
 
 
 def cmd_init(args) -> int:
     target = Path(args.target).expanduser().resolve()
     if target.exists() and any(target.iterdir()) and not args.force:
         sys.exit(f"{target} exists and is not empty (use --force to overwrite files)")
+    if kitlib.config_moved(target):
+        # Before anything is copied: the template's config would win over the old file and drop its floors.
+        sys.exit(f"refused: {kitlib.LEGACY_CONFIG_REL}: the kit config moved to {kitlib.CONFIG_REL} (#135); run "
+                 f"`{kitlib.CONFIG_MIGRATE} --vault {target} --apply`, then init again — nothing was written")
     shutil.copytree(TEMPLATE_VAULT, target, dirs_exist_ok=True, ignore=_template_state(TEMPLATE_VAULT))
     _copy_template_config(target)
     _write_vault_gitignore(target)
@@ -486,11 +472,9 @@ def _write_kit_config(vault: Path, collection: str) -> None:
     """Record what `init` chose, so later commands need not guess.
 
     The qmd collection name is the one that matters: without it `llm ask` queries the whole qmd
-    index and answers from collections that have nothing to do with this vault. Into the config the
-    vault uses (#135): under `init --force` on a vault whose config is still at `.kit/config.yml`, a
-    new `.okf-vault-kit.yaml` holding only the collection would win over it and drop its floors.
+    index and answers from collections that have nothing to do with this vault.
     """
-    path = kitlib.config_path(vault)
+    path = vault / kitlib.CONFIG_REL
     if kitlib._present(path):
         if "collection" not in kitproviders.read_config(vault):
             with path.open("a", encoding="utf-8", newline="\n") as fh:
@@ -608,6 +592,9 @@ def cmd_validate(args) -> int:
     # alias and serves the notes it was meant to hide.
     conformance_failed = bool(okf.errors)
     security_failed = bool(onto_file.refused)
+    # A config only at `.kit/config.yml` (#135) fails either way too: every reader refuses it, and
+    # `config migrate` is the fix the error above names.
+    moved_failed = kitlib.config_moved(vault) is not None
     hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file) or bool(okf.warnings)
                       or len(onto_file.errors) > len(onto_file.refused) or bool(onto_file.warnings))
     if security_failed:
@@ -618,7 +605,7 @@ def cmd_validate(args) -> int:
         print(f"\nnote: the {'other ' if security_failed else ''}findings above outside `OKF conformance` are "
               "this kit's rules, not the spec's — OKF v0.2 §11 forbids rejecting a bundle for them, so they do "
               "not set the exit code. Run `validate --strict` to fail on them too (this is what CI runs).")
-    return 1 if conformance_failed or security_failed or (args.strict and hygiene_failed) else 0
+    return 1 if conformance_failed or security_failed or moved_failed or (args.strict and hygiene_failed) else 0
 
 
 def cmd_log(args) -> int:

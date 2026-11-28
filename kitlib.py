@@ -772,14 +772,13 @@ def note_confidential(note: Note) -> bool:
 # The vault's kit config (#135): the confidentiality floors, provider choices and qmd collection.
 # Named after the tool, so neither the OKF format nor another tool claims the name, hidden so
 # Obsidian does not list it, and at the root, outside `.kit/`, which holds machine state only.
-# kitproviders reads the same file, leniently; every reader asks `config_rel` which file is in use.
+# kitproviders reads the same file, leniently; every reader asks `config_rel` which file it is.
 CONFIG_REL = ".okf-vault-kit.yaml"
-LEGACY_CONFIG_REL = ".kit/config.yml"   # where it lived before #135; read, with a warning, until moved
+LEGACY_CONFIG_REL = ".kit/config.yml"   # where it lived before #135; refused, with the fix, until moved
 CONFIG_MIGRATE = "kit.py config migrate"
+CONFIG_MOVED = f"the kit config moved to {CONFIG_REL} (#135); run `{CONFIG_MIGRATE} --apply`"
 CONFIDENTIALITY_KEYS = ("confidential_folders", "confidential_paths", "open_folders")
 TRASH_PREFIX = ".trash/"                # judged as well with this removed, in match form
-
-_LEGACY_WARNED: set[str] = set()
 
 
 def _present(path: Path) -> bool:
@@ -795,40 +794,34 @@ def _present(path: Path) -> bool:
 
 
 def config_rel(root: Path) -> str:
-    """Which config file this vault uses, vault-relative: the one function every reader asks (#135).
+    """Which config file this vault holds, vault-relative: the one function every reader asks (#135).
 
-    `.okf-vault-kit.yaml` whenever anything is at that path, broken or not, so a broken new file is
-    never passed over for the old one; else `.kit/config.yml` while it is there (warned about once
-    per vault and process, on stderr); else `.okf-vault-kit.yaml`, which is then missing: no config.
+    `.okf-vault-kit.yaml` whenever anything is at that path, broken or not; else `.kit/config.yml`
+    while anything is there, which no reader uses (`config_moved` says why); else
+    `.okf-vault-kit.yaml`, which is then missing: no config. Never raises.
     """
     root = Path(root)
     if _present(root / CONFIG_REL):
         return CONFIG_REL
     if _present(root / LEGACY_CONFIG_REL):
-        key = str(root.resolve())
-        if key not in _LEGACY_WARNED:
-            _LEGACY_WARNED.add(key)
-            print(f"warning: this vault's kit config is still at {LEGACY_CONFIG_REL}, its old place; "
-                  f"move it to {CONFIG_REL} with `{CONFIG_MIGRATE}` (dry run first, then --apply)", file=sys.stderr)
         return LEGACY_CONFIG_REL
     return CONFIG_REL
 
 
-def config_path(root: Path) -> Path:
-    """The config file this vault uses (it may not exist); see `config_rel`."""
-    return Path(root) / config_rel(root)
+def config_moved(root: Path) -> str | None:
+    """Why the vault's config cannot be used, when it is only at `.kit/config.yml`, its place before
+    #135; else None. There is no fallback to it: every reader refuses it as a broken config, and
+    `kit.py config migrate` moves it."""
+    return f"{LEGACY_CONFIG_REL}: {CONFIG_MOVED}" if config_rel(root) == LEGACY_CONFIG_REL else None
 
 
 def config_notice(root: Path) -> str | None:
-    """What doctor and validate say about where the config is, or None when it is where it belongs
-    (or there is none). Never names a path from inside the vault beyond the two config names."""
+    """What doctor and validate say about an old `.kit/config.yml` the new file overrides, or None.
+    Never names a path from inside the vault beyond the two config names."""
     root = Path(root)
-    new, old = _present(root / CONFIG_REL), _present(root / LEGACY_CONFIG_REL)
-    if new and old:
+    if _present(root / CONFIG_REL) and _present(root / LEGACY_CONFIG_REL):
         return (f"{LEGACY_CONFIG_REL} is ignored, since {CONFIG_REL} exists and wins; remove the old file, or set it "
                 f"aside with `{CONFIG_MIGRATE} --force --apply`")
-    if old:
-        return f"the config is still at {LEGACY_CONFIG_REL}, its old place; move it with `{CONFIG_MIGRATE}`"
     return None
 
 
@@ -1093,14 +1086,17 @@ _POLICY_CACHE: dict[str, tuple[Any, ConfidentialityPolicy | PolicyConfigError]] 
 def confidentiality_policy(root: Path) -> ConfidentialityPolicy:
     """The vault's declared floors and path rules; raises PolicyConfigError when they cannot be known.
 
-    Read from the file `config_rel` names (#135). No config at all (or a `.kit` that is a file, for
-    the old place) means no floors. Anything else that stops the file being read and parsed is an
-    error, never an empty policy: "could not tell" is not "nothing is confidential", and a broken
-    `.okf-vault-kit.yaml` is never passed over for a good `.kit/config.yml`. Cached on the resolved
-    root, the file in use and its mtime_ns, size and mode, because every predicate call asks.
+    Read from `.okf-vault-kit.yaml` (#135). No config at all means no floors. Anything else that
+    stops the file being read and parsed is an error, never an empty policy: "could not tell" is not
+    "nothing is confidential". A config only at `.kit/config.yml`, its place before #135, is such an
+    error too, asked before the cache so a running bridge sees it appear. Cached on the resolved root
+    and the file's mtime_ns, size and mode, because every predicate call asks.
     """
     root = Path(root).resolve()
-    rel = config_rel(root)
+    moved = config_moved(root)
+    if moved:
+        raise PolicyConfigError(moved)
+    rel = CONFIG_REL
     path = root / rel
     try:
         st = path.stat()
@@ -1307,12 +1303,14 @@ def check_confidentiality(root: Path) -> Report:
     declared folders and path rules raise that warning: a note outside the open folders (#126) is
     confidential by default, and warning about every labelled one would bury the rest. An open
     folder that does not exist is a warning too, and so is an old `.kit/config.yml` that the new
-    file overrides (#135): its floors are not the ones in force.
+    file overrides (#135): its floors are not the ones in force. A config only at the old place is
+    an error, as a broken one is.
     """
     root = Path(root)
     rep = Report()
-    if _present(root / CONFIG_REL) and _present(root / LEGACY_CONFIG_REL):
-        rep.warnings.append(config_notice(root) or "")
+    notice = config_notice(root)
+    if notice:
+        rep.warnings.append(notice)
     cfg = config_rel(root)
     try:
         policy = confidentiality_policy(root)

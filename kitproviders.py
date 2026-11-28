@@ -102,14 +102,13 @@ def proxy_vars() -> list[str]:
 # ---------------------------------------------------------------- config
 
 def read_config(vault: Path | None) -> dict[str, Any]:
-    """The vault's kit config (the file `kitlib.config_rel` names, #135) as a mapping — {} when it is
-    missing, empty or not a mapping."""
+    """The vault's kit config, `.okf-vault-kit.yaml` (#135), as a mapping — {} when it is missing,
+    broken, empty or not a mapping. A config only at `.kit/config.yml`, its place before #135, is
+    never read: it is refused like a broken one (`kitlib.config_moved`), and the floors fail closed."""
     if not vault:
         return {}
-    path = kitlib.config_path(Path(vault))
+    path = Path(vault) / kitlib.CONFIG_REL
     try:
-        # Inside the guard: before Python 3.14 `exists()` raises on a folder that may not be read,
-        # such as a `.kit/` an agent's sandbox denies while the config is still in it (#135).
         if not path.exists():
             return {}
         import yaml

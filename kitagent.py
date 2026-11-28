@@ -79,8 +79,7 @@ GUARD_ALWAYS_DENIED = (".claude",)
 EDIT_CLAUDE = "Edit(./.claude/**)"
 # Write-protected in both modes, against the shell (sandbox denyWrite) and the file tools (Edit
 # rules): the policy the bridge reads live, and the manifest that says which entries are the kit's.
-# A canary on Claude Code 2.1.330 appended to the config from the agent's shell without them. While
-# a vault still has its config at the old place, that file is protected as well (`_protect_legacy`).
+# A canary on Claude Code 2.1.330 appended to the config from the agent's shell without them.
 WRITE_PROTECTED = (kitlib.CONFIG_REL, MANIFEST_DIR)
 EDIT_PROTECTED = (f"Edit(./{kitlib.CONFIG_REL})", f"Edit(./{MANIFEST_DIR}/**)")
 DENY_WRITE = [f"./{rel}" for rel in WRITE_PROTECTED]
@@ -316,7 +315,7 @@ def policy_export(root: Path) -> dict[str, Any]:
                 unreadable.append(rel)
     return {
         "version": EXPORT_VERSION,
-        "source": kitlib.config_rel(root),
+        "source": kitlib.CONFIG_REL,
         "confidential_folders": folders,
         "confidential_paths": sorted(set(policy.declared_paths)),
         "confidential_files": sorted(set(files)),
@@ -374,25 +373,6 @@ def git_outside(root: Path) -> Path | None:
 def _kit_state(rel: str) -> bool:
     """Is this path in the kit's machine state, which KIT_STATE denies whole? (Literal: no case folding, no `.trash`.)"""
     return rel == KIT_STATE or _under(rel, KIT_STATE)
-
-
-def _legacy_config(root: Path, plan: Plan) -> None:
-    """A vault whose config is still at `.kit/config.yml` (#135): protect that file against writes as
-    well, since it is the policy in force, keep it readable to the agent's shell inside the denied
-    `.kit/`, and flag it until it is moved."""
-    if not kitlib._present(root / kitlib.LEGACY_CONFIG_REL):
-        return
-    plan.deny.append(f"Edit(./{kitlib.LEGACY_CONFIG_REL})")
-    plan.deny_write.append(f"./{kitlib.LEGACY_CONFIG_REL}")
-    if kitlib.config_rel(root) == kitlib.LEGACY_CONFIG_REL:
-        # `.kit/` is denied whole, and a denied path can read as missing rather than refused (bubblewrap):
-        # the agent's own kit runs would then find no config and apply no floors. So the file in force is
-        # re-opened to the shell alone, the setup the Linux run tested before #135; the file tools stay denied.
-        plan.allow_read.append(f"./{kitlib.LEGACY_CONFIG_REL}")
-        plan.notes.append(f"the config is still at {kitlib.LEGACY_CONFIG_REL}, inside {KIT_STATE}/, which is denied "
-                          "whole: that one file stays readable to the agent's shell so its own kit runs keep the "
-                          f"floors. Move it with `{kitlib.CONFIG_MIGRATE} --apply`, then run this again")
-        plan.flags.append(f"config still at {kitlib.LEGACY_CONFIG_REL}: run `{kitlib.CONFIG_MIGRATE}`")
 
 
 @dataclass
@@ -549,7 +529,6 @@ def claude_code_plan(root: Path, export: dict[str, Any], allow_git: bool = False
     if policy.open_folders:
         return _allow_open_plan(root, export, policy, allow_git)
     plan = Plan(allow_git=allow_git, deny=[EDIT_CLAUDE, *EDIT_PROTECTED], deny_write=list(DENY_WRITE))
-    _legacy_config(root, plan)
     wanted: list[tuple[str, str]] = [("folder", KIT_STATE)]
     _git_notes(root, plan, wanted)
     wanted += _confidential_entries(export, plan, keep=lambda rel: True, ancestor_ok=bool,
@@ -583,7 +562,6 @@ def _allow_open_plan(root: Path, export: dict[str, Any], policy: kitlib.Confiden
     # also for a folder made at the root after the session started. The agent may not edit its own
     # settings, which hold the guard: with that rule it could not switch the guard off by any tool.
     plan.deny, plan.deny_read = [EDIT_CLAUDE, *EDIT_PROTECTED], list(ROOT_DENY_READ)
-    _legacy_config(root, plan)
     wanted: list[tuple[str, str]] = []
     # The kit's own files are outside the open folders unless one is declared over them: then on the lists.
     wanted += [(k, r) for k, r in special if _in_open(r, opens)]
@@ -1291,7 +1269,9 @@ def doctor_row(root: Path) -> tuple[str, str]:
         try:
             state = claude_code_state(root)
         except kitlib.PolicyConfigError:
-            return SETTINGS_REL, f"cannot check: {kitlib.config_rel(root)} is broken (`kit.py validate` says why)"
+            moved = kitlib.config_moved(root)
+            return SETTINGS_REL, (f"cannot check: {moved}" if moved else
+                                  f"cannot check: {kitlib.config_rel(root)} is broken (`kit.py validate` says why)")
         except AgentSettingsError as exc:
             return SETTINGS_REL, f"cannot check: {exc.doctor} — run `{GENERATOR}` with the same --vault"
         m = state.merge

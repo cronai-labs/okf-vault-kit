@@ -1015,27 +1015,6 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertEqual((target / ".gitignore").read_bytes(), mine)
 
-    @unittest.skipUnless(shutil.which("git"), "git not on PATH")
-    def test_force_on_a_vault_with_the_old_config_and_no_gitignore_keeps_that_config_in_git(self):
-        """The plain `.kit/` rule would ignore a `.kit/config.yml` still in force, and `git add .`
-        would leave the floors out. Such a vault gets the block a kit before #135 wrote, which
-        `config migrate` turns into `.kit/` when it moves the file."""
-        target = self.tmp / "v"
-        (target / ".kit").mkdir(parents=True)
-        (target / ".kit" / "config.yml").write_text("confidential_folders: [hidden-folder]\n", encoding="utf-8")
-        r = run("init", "--target", str(target), "--no-qmd", "--force")
-        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn(".okf-vault-kit.yaml stays in", r.stdout)
-        self.assertIn(".kit/config.yml stays in", r.stdout)
-        (target / ".kit" / "graph.json").write_text("{}", encoding="utf-8")
-        self.assertEqual(git_in(target, "init", "-q").returncode, 0)
-        self.assertEqual(git_in(target, "add", ".").returncode, 0)
-        self.assertEqual(git_in(target, "ls-files", ".kit").stdout.split(), [".kit/config.yml"])
-        m = run("config", "migrate", "--vault", str(target), "--apply")
-        self.assertEqual(m.returncode, 0, m.stdout + m.stderr)
-        lines = (target / ".gitignore").read_text(encoding="utf-8").splitlines()
-        self.assertEqual(tuple(ln for ln in lines if ln and not ln.startswith("#")), VAULT_IGNORES)
-
     def test_a_populated_checkout_does_not_seed_the_new_vault(self):
         """After a plain `graph build` in the checkout, `init` copied the sample's `.kit/` state."""
         import kit
@@ -1102,9 +1081,11 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
         self.init_from(template, target, "--force")
         self.assertEqual((target / ".okf-vault-kit.yaml").read_bytes(), mine)
 
-    def test_force_on_a_vault_with_the_old_config_writes_no_new_one(self):
-        """A new `.okf-vault-kit.yaml` beside `.kit/config.yml` wins over it (#135): one holding only
-        the template's settings or the collection would drop the vault's floors without a word."""
+    def test_force_on_a_vault_with_the_old_config_refuses_and_writes_nothing(self):
+        """A vault whose config is still at `.kit/config.yml` (#135) is refused with the migrate hint
+        before anything is copied: a template `.okf-vault-kit.yaml`, or one holding only the collection,
+        would be the config in force, and the vault's floors would be gone without a word."""
+        import kit
         for template_files in ({".okf-vault-kit.yaml": "collection: \"tpl\"\n"}, {}):
             with self.subTest(template=sorted(template_files)):
                 shutil.rmtree(self.tmp, ignore_errors=True)
@@ -1114,11 +1095,15 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
                 mine = b"confidentiality:\n  confidential_folders: [hidden-folder]\n"
                 (target / ".kit").mkdir(parents=True)
                 (target / ".kit" / "config.yml").write_bytes(mine)
-                with contextlib.redirect_stderr(io.StringIO()):
-                    self.init_from(template, target, "--force")
-                self.assertFalse((target / ".okf-vault-kit.yaml").exists())
-                self.assertEqual(kitlib.confidentiality_policy(target).declared_folders, ("hidden-folder",))
-                self.assertTrue((target / ".kit" / "config.yml").read_bytes().startswith(mine), "only appended to")
+                (target / "note.md").write_text("mine\n", encoding="utf-8")
+                with (mock.patch.object(kit, "TEMPLATE_VAULT", template), contextlib.redirect_stdout(io.StringIO()),
+                      self.assertRaises(SystemExit) as ctx):
+                    kit.main(["init", "--target", str(target), "--no-qmd", "--force"])
+                self.assertIn(f"refused: .kit/config.yml: the kit config moved to .okf-vault-kit.yaml (#135); run "
+                              f"`kit.py config migrate --vault {target.resolve()} --apply`", str(ctx.exception.code))
+                self.assertEqual(sorted(p.relative_to(target).as_posix() for p in target.rglob("*")),
+                                 [".kit", ".kit/config.yml", "note.md"], "nothing written")
+                self.assertEqual((target / ".kit" / "config.yml").read_bytes(), mine)
 
 
 @unittest.skipUnless(shutil.which("git"), "git not on PATH")
@@ -1250,31 +1235,26 @@ class DoctorVaultGitRow(unittest.TestCase):
         self.init_vault(lines=(".*", "!.okf-vault-kit.yaml"))
         self.assertNotIn(".okf-vault-kit.yaml", self.row(self.doctor()), "re-included: kept")
 
-    def test_an_ignored_old_config_in_force_is_a_warning(self):
-        """A vault still on `.kit/config.yml` under the plain `.kit/` rule: `git add .` leaves the
-        floors out, and a clone has none. The row said ok, since it asked about the new name only."""
+    def test_an_old_config_is_not_probed(self):
+        """A vault still on `.kit/config.yml` is refused by every reader (#135), and the `kit config` row
+        says so: the git row asks about `.okf-vault-kit.yaml` only, and the plain `.kit/` rule is ok."""
         self.init_vault()
         (self.vault / ".kit").mkdir(exist_ok=True)
         (self.vault / ".okf-vault-kit.yaml").replace(self.vault / ".kit" / "config.yml")
         row = self.row(self.doctor())
-        self.assertIn("WARNING: .kit/config.yml is ignored by git", row)
-        self.assertIn("kit.py config migrate --apply", row)
-        self.assertNotIn("WARNING: .okf-vault-kit.yaml", row)
-        with (self.vault / ".gitignore").open("a", encoding="utf-8", newline="\n") as fh:
-            fh.write("!.kit/\n.kit/*\n!.kit/config.yml\n")
-        self.assertNotIn(".kit/config.yml is ignored", self.row(self.doctor()), "re-included: kept")
+        self.assertNotIn(".kit/config.yml", row)
+        self.assertNotIn("WARNING", row)
 
-    def test_a_tracked_old_config_is_counted_and_the_fix_moves_it_first(self):
+    def test_a_tracked_old_config_is_counted_like_any_kit_file(self):
         """The config is no longer named by the row (#135): an old `.kit/config.yml` tracked under a
-        plain `.kit/` rule is counted like any `.kit/` file, and the fix says to move it out first."""
+        plain `.kit/` rule is counted like any `.kit/` file, and the fix is the plain `git rm --cached`."""
         self.init_vault(files=(".kit/graph.json",))
         (self.vault / ".okf-vault-kit.yaml").replace(self.vault / ".kit" / "config.yml")
         self.assertEqual(git_in(self.vault, "add", "-f", ".kit/config.yml", ".kit/graph.json").returncode, 0)
         row = self.row(self.doctor())
         self.assertIn("WARNING: 2 file(s)", row)
-        self.assertIn("kit.py config migrate --apply` if the config is still at .kit/config.yml, then", row)
-        self.assertIn(".kit/config.yml is ignored by git but tracked", row, "a clone has it while it is tracked")
-        self.assertIn("once untracked", row)
+        self.assertIn("run `git rm --cached` on each file", row)
+        self.assertNotIn(".kit/config.yml", row)
 
     def test_only_files_the_rules_cover_are_counted_and_the_fix_lists_just_those(self):
         hidden = ".obsidian/plugins/hidden-plugin/data.json"

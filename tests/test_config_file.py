@@ -1,14 +1,17 @@
 """The kit config at the vault root, `.okf-vault-kit.yaml`, and the move from `.kit/config.yml` (#135).
 
-One resolver (`kitlib.config_rel`) says which file is in use: the new one whenever anything is at its
-path, else the old one with a warning, else none. A broken new file fails closed and is never passed
-over for a good old one. `kit.py config migrate` moves the file and updates the .gitignore `init`
-wrote; `agent-settings` names the new file and denies `.kit/` whole; the bridge denies writes to it.
+One resolver (`kitlib.config_rel`) says which file the vault holds: the new one whenever anything is
+at its path, else the old one, which no reader uses: every reader refuses it as a broken config and
+names the fix, `kit.py config migrate --apply` (`kitlib.config_moved`). There is no read fallback.
+A broken new file fails closed and is never passed over for a good old one. `kit.py config migrate`
+moves the file and updates the .gitignore `init` wrote; `agent-settings` names the new file and
+denies `.kit/` whole; the bridge denies writes to it.
 """
 import contextlib
 import io
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -22,7 +25,6 @@ from tests.test_agent_settings import MANIFEST, SETTINGS, agent, read_settings
 from tests.test_confidential_floor import (
     BROKEN,
     CONFIG,
-    HARRIER_REL,
     NO_FM_REL,
     OPEN_REL,
     floor_vault,
@@ -43,7 +45,8 @@ OLD_INIT_BLOCK = ("# per-machine kit state: graph, bridge audit log, proposals, 
                   "# except the kit config: confidential folders, path rules and open folders must reach every clone\n"
                   "!.kit/config.yml\n")
 NEW_INIT_BLOCK = "# per-machine kit state: graph, bridge audit log, proposals, agent settings\n.kit/\n"
-WARNING = "warning: this vault's kit config is still at .kit/config.yml"
+MOVED = "the kit config moved to .okf-vault-kit.yaml (#135); run `kit.py config migrate --apply`"
+MOVED_ERROR = f".kit/config.yml: {MOVED}"
 
 
 def run(*args, env=None):
@@ -62,29 +65,13 @@ def to_old_place(vault: Path) -> None:
     (vault / NEW).replace(vault / OLD)
 
 
-def every_file(vault: Path) -> list[str]:
-    out = []
-    for dirpath, dirnames, filenames in os.walk(vault):
-        dirnames[:] = [d for d in dirnames if d not in (".git", ".kit")]
-        out += [Path(dirpath, n).relative_to(vault).as_posix() for n in filenames]
-    return sorted(out)
-
-
 class _Vault(unittest.TestCase):
     def setUp(self):
         self.v = floor_vault()                 # CONFIG at the new place
         self.addCleanup(shutil.rmtree, self.v.parent, ignore_errors=True)
-        kitlib._LEGACY_WARNED.clear()
-        self.addCleanup(kitlib._LEGACY_WARNED.clear)
 
 
 class TheResolver(_Vault):
-    def quiet(self, fn, *args):
-        err = io.StringIO()
-        with contextlib.redirect_stderr(err):
-            result = fn(*args)
-        return result, err.getvalue()
-
     def test_the_new_file_is_read(self):
         self.assertEqual(kitlib.config_rel(self.v), NEW)
         self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
@@ -93,27 +80,67 @@ class TheResolver(_Vault):
         self.assertEqual(kitproviders.read_config(self.v)["collection"], "notes-here")
         self.assertIsNone(kitlib.config_notice(self.v))
 
-    def test_the_old_place_is_read_with_one_warning(self):
+    def test_a_config_only_at_the_old_place_is_refused_with_the_fix(self):
         to_old_place(self.v)
-        rel, err = self.quiet(kitlib.config_rel, self.v)
-        self.assertEqual(rel, OLD)
-        self.assertIn(WARNING, err)
-        self.assertIn("kit.py config migrate", err)
-        (policy, err2) = self.quiet(kitlib.confidentiality_policy, self.v)
-        self.assertEqual(policy.declared_folders, ("04-Areas/Board",))
-        self.assertEqual(err2, "", "once per vault and process")
-        self.assertIs(kitlib.confidentiality(self.v, NO_FM_REL), True)
-        write(self.v, OLD, CONFIG + 'providers:\n  search: naive\n')
-        self.assertEqual(kitproviders.load_config(self.v), {"search": "naive"}, "the lenient reader follows it too")
-        self.assertIn("still at .kit/config.yml", kitlib.config_notice(self.v))
+        write(self.v, OLD, CONFIG + 'providers:\n  search: naive\ncollection: "old-place"\n')
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            self.assertEqual(kitlib.config_rel(self.v), OLD)
+            self.assertEqual(kitlib.config_moved(self.v), MOVED_ERROR)
+            with self.assertRaises(kitlib.PolicyConfigError) as ctx:
+                kitlib.confidentiality_policy(self.v)
+            self.assertEqual(str(ctx.exception), MOVED_ERROR)
+            self.assertEqual(kitlib.confidentiality_config_error(self.v), MOVED_ERROR)
+            for rel in (NO_FM_REL, OPEN_REL, "no/such/note.md"):
+                self.assertIsNone(kitlib.confidentiality(self.v, rel), f"{rel}: fails closed, as a broken config")
+            self.assertEqual(kitproviders.read_config(self.v), {}, "the provider reader does not read it either")
+            self.assertEqual(kitproviders.load_config(self.v), {})
+            self.assertEqual(kitproviders.collection_name(self.v), kitproviders.DEFAULT_COLLECTION)
+        self.assertEqual(err.getvalue(), "", "no warning: it is refused, not used")
+        self.assertIsNone(kitlib.config_notice(self.v), "the refusal says it; no second notice")
 
-    def test_the_cli_warns_once_on_stderr_and_keeps_stdout_clean(self):
+    def test_anything_at_the_old_path_is_refused(self):
+        (self.v / NEW).unlink()
+        (self.v / ".kit").mkdir(exist_ok=True)
+        cases = {"a folder": lambda: (self.v / OLD).mkdir(),
+                 "a link to nothing": lambda: symlink(self, self.v / OLD, "nowhere.yml"),
+                 "an empty file": lambda: write(self.v, OLD, "")}
+        for name, make in cases.items():
+            with self.subTest(name):
+                make()
+                with self.assertRaisesRegex(kitlib.PolicyConfigError, "^" + re.escape(MOVED_ERROR) + "$"):
+                    kitlib.confidentiality_policy(self.v)
+                self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL))
+                p = self.v / OLD
+                p.rmdir() if p.is_dir() and not p.is_symlink() else p.unlink()
+
+    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
+                     "needs POSIX modes that bind the user")
+    def test_an_old_config_in_a_folder_that_cannot_be_read_is_refused_too(self):
+        """A `.kit/` the agent's sandbox denies, or one with mode 0: the old file cannot be looked at,
+        so it counts as there, and the readers refuse rather than run with no floors."""
         to_old_place(self.v)
-        r = run("policy", "export", "--vault", str(self.v))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(r.stderr.count(WARNING), 1, r.stderr)
-        self.assertNotIn("warning", r.stdout)
-        self.assertEqual(json.loads(r.stdout)["source"], OLD)
+        os.chmod(self.v / ".kit", 0)
+        self.addCleanup(os.chmod, self.v / ".kit", 0o755)
+        self.assertEqual(kitlib.config_moved(self.v), MOVED_ERROR)
+        self.assertEqual(kitproviders.read_config(self.v), {})
+        self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL), "the floors fail closed")
+
+    def test_a_running_reader_sees_the_old_file_appear_and_go(self):
+        """The policy is cached per vault, keyed on the new file: a bridge that read "no config" must
+        still refuse once an old file appears beside it (a sync, a checkout of an older commit)."""
+        (self.v / NEW).unlink()
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ())
+        self.assertIs(kitlib.confidentiality(self.v, OPEN_REL), False)
+        write(self.v, OLD, CONFIG)
+        with self.assertRaises(kitlib.PolicyConfigError):
+            kitlib.confidentiality_policy(self.v)
+        self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL))
+        write(self.v, NEW, CONFIG)
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",), "the new one wins")
+        (self.v / NEW).unlink()
+        (self.v / OLD).unlink()
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ())
 
     def test_with_both_files_the_new_one_wins_and_validate_and_doctor_say_the_old_is_ignored(self):
         write(self.v, OLD, 'confidentiality:\n  confidential_folders: ["03-projects"]\n')
@@ -122,7 +149,7 @@ class TheResolver(_Vault):
         self.assertIs(kitlib.confidentiality(self.v, "03-projects/search-relaunch.md"), False, "the old file is not read")
         r = run("validate", "--vault", str(self.v))
         self.assertIn(".kit/config.yml is ignored, since .okf-vault-kit.yaml exists and wins", r.stdout)
-        self.assertNotIn(WARNING, r.stderr)
+        self.assertNotIn(MOVED, r.stdout + r.stderr)
         r = run("doctor", "--vault", str(self.v), "--base-url", "http://127.0.0.1:9")
         row = next(ln for ln in r.stdout.splitlines() if ln.startswith("kit config"))
         self.assertIn("warning: .kit/config.yml is ignored", row)
@@ -138,9 +165,9 @@ class TheResolver(_Vault):
         self.assertNotIn("unclosed", broken, "the reason stays out of a report that leaves the machine")
         write(self.v, NEW, CONFIG)
         to_old_place(self.v)
-        self.assertIn("warning: the config is still at .kit/config.yml", row())
+        self.assertIn(f"FAIL: {MOVED_ERROR}", row())
         write(self.v, OLD, BROKEN["yaml"])
-        self.assertIn("WARNING: .kit/config.yml is broken", row())
+        self.assertIn(f"FAIL: {MOVED_ERROR}", row(), "not read, so not called broken")
         (self.v / OLD).unlink()
         self.assertIn("none — no .okf-vault-kit.yaml", row())
 
@@ -152,30 +179,6 @@ class TheResolver(_Vault):
                 with self.assertRaisesRegex(kitlib.PolicyConfigError, r"^\.okf-vault-kit\.yaml: "):
                     kitlib.confidentiality_policy(self.v)
                 self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL), "every path, the open ones too")
-
-    def test_a_broken_old_file_alone_fails_closed_too(self):
-        to_old_place(self.v)
-        for name, text in BROKEN.items():
-            with self.subTest(name):
-                write(self.v, OLD, text + "#" * len(name))
-                with contextlib.redirect_stderr(io.StringIO()):
-                    with self.assertRaisesRegex(kitlib.PolicyConfigError, r"^\.kit/config\.yml: "):
-                        kitlib.confidentiality_policy(self.v)
-                    self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL))
-
-    @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0),
-                     "needs POSIX modes that bind the user")
-    def test_an_old_config_in_a_folder_that_cannot_be_read_is_no_crash(self):
-        """agent-settings denies `.kit/` whole now, so a vault still on `.kit/config.yml` meets a
-        folder its own kit runs may not look into. Before Python 3.14 `Path.exists()` raised there,
-        outside the reader's guard, and the CLI stopped with a traceback; the floors fail closed."""
-        to_old_place(self.v)
-        os.chmod(self.v / ".kit", 0)
-        self.addCleanup(os.chmod, self.v / ".kit", 0o755)
-        with contextlib.redirect_stderr(io.StringIO()):
-            self.assertEqual(kitproviders.read_config(self.v), {})
-            self.assertEqual(kitproviders.load_config(self.v), {})
-            self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL), "the floors fail closed")
 
     def test_a_new_path_that_is_no_file_is_never_passed_over(self):
         write(self.v, OLD, CONFIG)
@@ -190,31 +193,73 @@ class TheResolver(_Vault):
             kitlib.confidentiality_policy(self.v)
         self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL), "a link to nothing")
 
-    def test_parity_the_decision_is_the_same_from_either_place(self):
-        for config in (CONFIG, OPEN_CONFIG):
-            with self.subTest(open_folders="open_folders" in config):
-                write(self.v, NEW, config)
-                write(self.v, "08-resources/hidden-ledger.csv", "a,b\n")
-                rels = every_file(self.v) + ["no/such/note.md", "04-areas/board", ".trash/" + HARRIER_REL]
-                at_new = {rel: kitlib.confidentiality(self.v, rel) for rel in rels}
-                to_old_place(self.v)
-                with contextlib.redirect_stderr(io.StringIO()):
-                    at_old = {rel: kitlib.confidentiality(self.v, rel) for rel in rels}
-                self.assertEqual(at_new, at_old)
-                self.assertIn(True, at_new.values())
-                self.assertIn(False, at_new.values())
-                (self.v / OLD).replace(self.v / NEW)
-
     def test_moving_the_file_makes_the_signature_stale(self):
         before = kitgraph.note_set_signature(self.v)
         self.assertIn((NEW, kitlib.config_fingerprint(self.v)), before)
         to_old_place(self.v)
-        with contextlib.redirect_stderr(io.StringIO()):
-            moved = kitgraph.note_set_signature(self.v)
-            self.assertEqual(moved, ob.FsBackend(self.v)._note_set_signature(), "one definition")
+        moved = kitgraph.note_set_signature(self.v)
+        self.assertEqual(moved, ob.FsBackend(self.v)._note_set_signature(), "one definition")
         self.assertNotEqual(before, moved, "same bytes, other place: a graph built before must be rebuilt")
         (self.v / OLD).replace(self.v / NEW)
         self.assertEqual(kitgraph.note_set_signature(self.v), before)
+        (self.v / NEW).unlink()
+        self.assertNotEqual(kitgraph.note_set_signature(self.v), moved, "refused is not the same as no config")
+
+
+class Readers(_Vault):
+    """A vault whose config is only at `.kit/config.yml`: every reader refuses it as a broken config,
+    names the fix, and none stops with a traceback."""
+
+    def setUp(self):
+        super().setUp()
+        to_old_place(self.v)
+
+    def test_validate_reports_it_as_an_error_and_exits_1(self):
+        for flags in ((), ("--strict",)):
+            r = run("validate", "--vault", str(self.v), *flags)
+            self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
+            self.assertRegex(r.stdout, f"(?m)^ERROR  {re.escape(MOVED_ERROR)} — until this is fixed every reader")
+            self.assertNotIn("Traceback", r.stderr)
+
+    def test_index_graph_and_the_bridge_fail_closed_as_for_a_broken_config(self):
+        r = run("index", "--vault", str(self.v))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        index = (self.v / "index.md").read_text(encoding="utf-8")
+        self.assertNotIn("](04-areas/", index)
+        self.assertNotRegex(index, r"(?m)^\* \[")
+        r = run("graph", "build", "--vault", str(self.v))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        r = run("graph", "query", "select id from nodes where kind = 'note'", "--json", "--vault", str(self.v))
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads(r.stdout), [], "every note redacted")
+        g = bp.Guarded(ob.FsBackend(self.v), bp.Policy(audit_path=None), self.v)
+        self.assertEqual(g.list_files(), [])
+        self.assertEqual(g.search("kestrel"), [])
+        with self.assertRaises(bp.PolicyError):
+            g.read_note(OPEN_REL)
+        self.assertEqual([n for n in g.graph().nodes.values() if n.kind == "note"], [])
+
+    def test_policy_export_refuses_with_the_fix(self):
+        r = run("policy", "export", "--vault", str(self.v))
+        self.assertEqual(r.returncode, 2, r.stdout)
+        self.assertEqual(r.stdout, "")
+        self.assertIn(f"refused: {MOVED_ERROR} — nothing is exported", r.stderr)
+
+    def test_agent_settings_refuses_and_writes_nothing(self):
+        (self.v / OLD).replace(self.v / NEW)
+        self.assertEqual(agent(self.v, "--apply").returncode, 0)
+        before = ((self.v / SETTINGS).read_bytes(), (self.v / MANIFEST).read_bytes())
+        to_old_place(self.v)
+        for flags in (("--apply",), ("--check",), ()):
+            with self.subTest(flags=flags):
+                r = agent(self.v, *flags)
+                self.assertEqual(r.returncode, 2, r.stdout)
+                self.assertIn(f"refused: {MOVED_ERROR} — no settings are generated", r.stderr)
+                self.assertEqual(((self.v / SETTINGS).read_bytes(), (self.v / MANIFEST).read_bytes()), before)
+        self.assertEqual(kitagent.doctor_row(self.v), (SETTINGS, f"cannot check: {MOVED_ERROR}"))
+        self.assertEqual(migrate(self.v, "--apply").returncode, 0, "migrate works on a vault the readers refuse")
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
+        self.assertEqual(agent(self.v, "--check").returncode, 0)
 
 
 class Migrate(_Vault):
@@ -440,56 +485,6 @@ class AgentSettings(_Vault):
                 self.assertNotIn("replaced once", r.stdout)
                 self.assertEqual(agent(self.v, "--check").returncode, 0)
                 self.assertEqual(kitagent.doctor_row(self.v)[1], "ok")
-
-    def test_a_config_still_at_the_old_place_stays_write_protected_and_is_flagged(self):
-        to_old_place(self.v)
-        with contextlib.redirect_stderr(io.StringIO()):
-            plan = self.plan()
-        self.assertIn("Edit(./.kit/config.yml)", plan.deny)
-        self.assertIn("./.kit/config.yml", plan.deny_write)
-        self.assertIn("Edit(./.okf-vault-kit.yaml)", plan.deny, "the new name is protected before it exists")
-        self.assertTrue(any("kit.py config migrate --apply" in n for n in plan.notes))
-        self.assertEqual(agent(self.v, "--apply").returncode, 0)
-        with contextlib.redirect_stderr(io.StringIO()):
-            row = kitagent.doctor_row(self.v)[1]
-        self.assertIn("config still at .kit/config.yml", row)
-        self.assertEqual(migrate(self.v, "--apply").returncode, 0)
-        self.assertTrue(kitagent.doctor_row(self.v)[1].startswith("drift:"), "the old file's entries are stale now")
-        self.assertEqual(agent(self.v, "--apply").returncode, 0)
-        self.assertEqual(kitagent.doctor_row(self.v)[1], "ok")
-        self.assertNotIn("./.kit/config.yml", json.dumps(read_settings(self.v)))
-
-
-    def test_a_config_at_the_old_place_stays_write_protected_in_allow_open_mode_too(self):
-        write(self.v, NEW, OPEN_CONFIG)
-        to_old_place(self.v)
-        with contextlib.redirect_stderr(io.StringIO()):
-            plan = self.plan()
-        self.assertIn("Edit(./.kit/config.yml)", plan.deny)
-        self.assertIn("./.kit/config.yml", plan.deny_write)
-        self.assertIn("Edit(./.okf-vault-kit.yaml)", plan.deny)
-        self.assertIn("./.okf-vault-kit.yaml", plan.deny_write)
-        self.assertTrue(any("kit.py config migrate --apply" in n for n in plan.notes))
-
-    def test_a_config_in_force_at_the_old_place_stays_readable_to_the_agent_s_shell(self):
-        """`.kit/` is denied whole, and a denied path can read as missing (bubblewrap): the agent's own
-        kit runs would then find no config and apply no floors. While the old file is the config in
-        force it is re-opened to the shell, the setup the Linux run tested before #135; the file tools
-        stay denied. Once it is moved, the entry goes."""
-        for config in (CONFIG, OPEN_CONFIG):
-            with self.subTest(open_folders="open_folders" in config):
-                for f in (NEW, kitlib.LEGACY_CONFIG_REL):
-                    (self.v / f).unlink(missing_ok=True)
-                write(self.v, NEW, config)
-                to_old_place(self.v)
-                with contextlib.redirect_stderr(io.StringIO()):
-                    plan = self.plan()
-                self.assertIn("./.kit/config.yml", plan.allow_read)
-                self.assertNotIn("./.kit", plan.allow_read, "only the file, never the folder")
-                self.assertIn("./.kit/config.yml", plan.deny_write)
-                self.assertEqual(migrate(self.v, "--apply").returncode, 0)
-                plan = self.plan()
-                self.assertNotIn("./.kit/config.yml", plan.allow_read)
 
 
 class TheBridge(_Vault):
