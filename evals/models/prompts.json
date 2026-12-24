@@ -1,0 +1,466 @@
+[
+ {
+  "id": "latency",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "1[.,]6",
+   "0[.,]8|800"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\nample)\n\n## Executive summary\n\nWe are replacing the docs portal's keyword search with hybrid retrieval (see [Hybrid search](../07-knowledge/hybrid-search.md)). Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\n\n## Frame\n\n| | |\n|---|---|\n| Goal / success criteria | MRR ≥ 0.80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capac\n\n[2] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\nly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](2026-09-08-adopt-qmd-for-local-search.md)\ndecided that. This decision is only about which embedding model qmd is pointed at.\n\n## Options\n\n| Option | For | Against |\n|---|---|---|\n| Keep the English-first model | No re-index, no new download; English recall already above target | German re\n\n[3] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` —\n\n[4] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n# Adopt qmd for local search (example)\n\n## Context\n\nThe pilot needs retrieval that runs on the existing CPU tier, keeps documents on-premise, and is good enough on a mixed German/English corpus. Two candidates were evaluated for two weeks against the frozen 120-query eval set.\n\n## Options\n\n| Option | Pros | Cons | Cost / risk |\n|---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost\n\n[5] 07-knowledge/search-relaunch-spec.md — Search relaunch — pilot spec (example)\nretrieval over the docs portal and runbooks, exposed through the existing search box and through an MCP server for agents. See [Hybrid search](hybrid-search.md).\n\n## Success metrics\n\n| Metric | Now | Target | By |\n|---|---|---|---|\n| MRR on eval set | 0.61 | 0.80 | pilot start |\n| p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start |\n| Median time-to-runbook | 6 min | 3 min | pilot + 4 weeks |\n\n## Open questions\n\n- Embedding model for DE/EN — decision due 2026-09-17.\n\n## Decisions taken\n\n- [Adopt qmd for local search](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md)\n\nQuestion: What is the measured p95 latency on the CPU tier, and what is the target?"
+   }
+  ]
+ },
+ {
+  "id": "latency",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "1[.,]6",
+   "0[.,]8|800"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\nample)\n\n## Executive summary\n\nWe are replacing the docs portal's keyword search with hybrid retrieval (see [Hybrid search](../07-knowledge/hybrid-search.md)). Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\n\n## Frame\n\n| | |\n|---|---|\n| Goal / success criteria | MRR ≥ 0.80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capac\n\n[2] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\nly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](2026-09-08-adopt-qmd-for-local-search.md)\ndecided that. This decision is only about which embedding model qmd is pointed at.\n\n## Options\n\n| Option | For | Against |\n|---|---|---|\n| Keep the English-first model | No re-index, no new download; English recall already above target | German re\n\n[3] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` —\n\n[4] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n# Adopt qmd for local search (example)\n\n## Context\n\nThe pilot needs retrieval that runs on the existing CPU tier, keeps documents on-premise, and is good enough on a mixed German/English corpus. Two candidates were evaluated for two weeks against the frozen 120-query eval set.\n\n## Options\n\n| Option | Pros | Cons | Cost / risk |\n|---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost\n\n[5] 07-knowledge/search-relaunch-spec.md — Search relaunch — pilot spec (example)\nretrieval over the docs portal and runbooks, exposed through the existing search box and through an MCP server for agents. See [Hybrid search](hybrid-search.md).\n\n## Success metrics\n\n| Metric | Now | Target | By |\n|---|---|---|---|\n| MRR on eval set | 0.61 | 0.80 | pilot start |\n| p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start |\n| Median time-to-runbook | 6 min | 3 min | pilot + 4 weeks |\n\n## Open questions\n\n- Embedding model for DE/EN — decision due 2026-09-17.\n\n## Decisions taken\n\n- [Adopt qmd for local search](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md)\n\nQuestion: Wie hoch ist die gemessene p95-Latenz auf der CPU-Stufe, und was ist der Zielwert?"
+   }
+  ]
+ },
+ {
+  "id": "go-condition",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "\\b1([.,]0)?\\s*(s\\b|sec|sek)|1[.,]?000\\s*(ms|milli)"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nLatency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[2] 00-home/priorities.md — Priorities\nlf is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n## Open decisions\n\n- [Embedding model for German and English queries](../06-decisions/2026-09-15-embedding-model-for-de-en.md) — Sam, decide by 2026-09-17 (example)\n\n## Waiting on\n\n- Legal: data-processing note for the pilot — asked 2026-09-09 (examp\n\n[3] 01-journal/daily/2026/09/2026-09-14.md — 2026-09-14\n## Top 3 today\n\n1. Draft the go/no-go one-pager skeleton\n2. Interview prep — platform engineer, Thursday\n3. Reply to legal on the data-processing note\n\n## Log\n\n- 08:10 — planned the week; the Tuesday benchmark decides everything else.\n- 11:30 — legal confirmed they need the pilot scope in writing; sent the [spec](../../../../07-knowledge/search-relaunch-spec.md).\n\n## Decisions & outcomes\n\n- none yet\n\n## Actions captured\n\n- [ ] Write go/no-go skeleton — me, due 2026-09-15\n\n## Notes for the weekly review\n\n- If latency lands under 1.0 s, move search relaunch health back to green.\n\n[4] 01-journal/monthly/2026-09.md — Monthly review 2026-09 (example)\ntask-done:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Reflection\n\n- What moved: eval results came in above target; the go/no-go one-pager is under way.\n- What stalled, and why: latency, waiting on the benchmark rerun.\n- What I will do differently next month: freeze the eval set before the work starts, not halfway through.\n\n[5] 03-projects/search-relaunch.md — Search relaunch (example)\nw 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Update log\n\n- 2026-09-11 — eval MRR 0.83 (target 0.80). Latency p95 1.6 s on CPU tier (target 0.8 s). Health → yellow.\n- 2026-09-04 — pilot scope agreed with support lead; eval set frozen at 120 queries.\n- 2026-08-28 — created\n\nQuestion: Which latency must Tuesday's benchmark show for the go/no-go?"
+   }
+  ]
+ },
+ {
+  "id": "go-condition",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "\\b1([.,]0)?\\s*(s\\b|sec|sek)|1[.,]?000\\s*(ms|milli)"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nLatency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[2] 00-home/priorities.md — Priorities\nlf is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n## Open decisions\n\n- [Embedding model for German and English queries](../06-decisions/2026-09-15-embedding-model-for-de-en.md) — Sam, decide by 2026-09-17 (example)\n\n## Waiting on\n\n- Legal: data-processing note for the pilot — asked 2026-09-09 (examp\n\n[3] 01-journal/daily/2026/09/2026-09-14.md — 2026-09-14\n## Top 3 today\n\n1. Draft the go/no-go one-pager skeleton\n2. Interview prep — platform engineer, Thursday\n3. Reply to legal on the data-processing note\n\n## Log\n\n- 08:10 — planned the week; the Tuesday benchmark decides everything else.\n- 11:30 — legal confirmed they need the pilot scope in writing; sent the [spec](../../../../07-knowledge/search-relaunch-spec.md).\n\n## Decisions & outcomes\n\n- none yet\n\n## Actions captured\n\n- [ ] Write go/no-go skeleton — me, due 2026-09-15\n\n## Notes for the weekly review\n\n- If latency lands under 1.0 s, move search relaunch health back to green.\n\n[4] 01-journal/monthly/2026-09.md — Monthly review 2026-09 (example)\ntask-done:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Reflection\n\n- What moved: eval results came in above target; the go/no-go one-pager is under way.\n- What stalled, and why: latency, waiting on the benchmark rerun.\n- What I will do differently next month: freeze the eval set before the work starts, not halfway through.\n\n[5] 03-projects/search-relaunch.md — Search relaunch (example)\nw 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Update log\n\n- 2026-09-11 — eval MRR 0.83 (target 0.80). Latency p95 1.6 s on CPU tier (target 0.8 s). Health → yellow.\n- 2026-09-04 — pilot scope agreed with support lead; eval set frozen at 120 queries.\n- 2026-08-28 — created\n\nQuestion: Welche Latenz muss der Benchmark am Dienstag für das Go/No-Go zeigen?"
+   }
+  ]
+ },
+ {
+  "id": "mrr",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "0[.,]83",
+   "0[.,]80?\\b"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\n# Search relaunch (example)\n\n## Executive summary\n\nWe are replacing the docs portal's keyword search with hybrid retrieval (see [Hybrid search](../07-knowledge/hybrid-search.md)). Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\n\n## Frame\n\n| | |\n|---|---|\n| Goal / success criteria | MRR ≥ 0.80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Sco\n\n[2] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on laten\n\n[3] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n# Adopt qmd for local search (example)\n\n## Context\n\nThe pilot needs retrieval that runs on the existing CPU tier, keeps documents on-premise, and is good enough on a mixed German/English corpus. Two candidates were evaluated for two weeks against the frozen 120-query eval set.\n\n## Options\n\n| Option | Pros | Cons | Cost / risk |\n|---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning;\n\n[4] 07-knowledge/search-relaunch-spec.md — Search relaunch — pilot spec (example)\n.\n\n## Goals & non-goals\n\n- Goals: halve time-to-runbook; work fully on-premise; keep zero new infrastructure.\n- Non-goals: ticket-history search; a chat interface (phase 2).\n\n## Proposal\n\nHybrid retrieval over the docs portal and runbooks, exposed through the existing search box and through an MCP server for agents. See [Hybrid search](hybrid-search.md).\n\n## Success metrics\n\n| Metric | Now | Target | By |\n|---|---|---|---|\n| MRR on eval set | 0.61 | 0.80 | pilot start |\n| p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start |\n| Median time-to-runbook | 6 min | 3 min | pilot + 4 weeks |\n\n## Ope\n\n[5] 01-journal/monthly/2026-09.md — Monthly review 2026-09 (example)\nily/2026/09\"\n```\n\n## Open tasks\n\n```query\ntask-todo:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Done this month\n\n```query\ntask-done:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Reflection\n\n- What moved: eval results came in above target; the go/no-go one-pager is under way.\n- What stalled, and why: latency, waiting on the benchmark rerun.\n- What I will do differently next month: freeze the eval set before the work starts, not halfway through.\n\nQuestion: What MRR did the evaluation reach, and what was the target?"
+   }
+  ]
+ },
+ {
+  "id": "mrr",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "0[.,]83",
+   "0[.,]80?\\b"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\n# Search relaunch (example)\n\n## Executive summary\n\nWe are replacing the docs portal's keyword search with hybrid retrieval (see [Hybrid search](../07-knowledge/hybrid-search.md)). Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\n\n## Frame\n\n| | |\n|---|---|\n| Goal / success criteria | MRR ≥ 0.80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Sco\n\n[2] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on laten\n\n[3] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n# Adopt qmd for local search (example)\n\n## Context\n\nThe pilot needs retrieval that runs on the existing CPU tier, keeps documents on-premise, and is good enough on a mixed German/English corpus. Two candidates were evaluated for two weeks against the frozen 120-query eval set.\n\n## Options\n\n| Option | Pros | Cons | Cost / risk |\n|---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning;\n\n[4] 07-knowledge/search-relaunch-spec.md — Search relaunch — pilot spec (example)\n.\n\n## Goals & non-goals\n\n- Goals: halve time-to-runbook; work fully on-premise; keep zero new infrastructure.\n- Non-goals: ticket-history search; a chat interface (phase 2).\n\n## Proposal\n\nHybrid retrieval over the docs portal and runbooks, exposed through the existing search box and through an MCP server for agents. See [Hybrid search](hybrid-search.md).\n\n## Success metrics\n\n| Metric | Now | Target | By |\n|---|---|---|---|\n| MRR on eval set | 0.61 | 0.80 | pilot start |\n| p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start |\n| Median time-to-runbook | 6 min | 3 min | pilot + 4 weeks |\n\n## Ope\n\n[5] 01-journal/monthly/2026-09.md — Monthly review 2026-09 (example)\nily/2026/09\"\n```\n\n## Open tasks\n\n```query\ntask-todo:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Done this month\n\n```query\ntask-done:\"\" path:\"01-journal/daily/2026/09\"\n```\n\n## Reflection\n\n- What moved: eval results came in above target; the go/no-go one-pager is under way.\n- What stalled, and why: latency, waiting on the benchmark rerun.\n- What I will do differently next month: freeze the eval set before the work starts, not halfway through.\n\nQuestion: Welchen MRR hat die Auswertung erreicht, und was war das Ziel?"
+   }
+  ]
+ },
+ {
+  "id": "why-qmd",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "tenant|mandant|dokumente verlassen|umgebung",
+   "DPA|AVV|auftragsverarbeit|data.processing",
+   "recurring|laufend|wiederkehrend",
+   "procurement|beschaffung",
+   "residency|datenresidenz|datenstandort"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost; ops effort on us |\n| B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up:\n\n[2] 07-knowledge/hybrid-search.md — Hybrid search\n# Hybrid search\n\n## Summary\n\nKeyword search (BM25) is precise for exact terms and identifiers; vector search finds passages that mean the same thing in different words. Fusing both ranked lists — typically with reciprocal rank fusion — gets the strengths of each, and an LLM re-ranker on the top candidates adds a final precision boost.[^qmd-readme]\n\n## Details\n\n- **BM25** scores term overlap with length normalization; it fails on synonyms and paraphrase.\n- **Vector search** embeds chunks and\n\n[3] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd embed` — embed new or changed chunks. After a model change\n\nQuestion: Name two disadvantages of the hosted vector database that we recorded."
+   }
+  ]
+ },
+ {
+  "id": "why-qmd",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "tenant|mandant|dokumente verlassen|umgebung",
+   "DPA|AVV|auftragsverarbeit|data.processing",
+   "recurring|laufend|wiederkehrend",
+   "procurement|beschaffung",
+   "residency|datenresidenz|datenstandort"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost; ops effort on us |\n| B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up:\n\n[2] 07-knowledge/hybrid-search.md — Hybrid search\n# Hybrid search\n\n## Summary\n\nKeyword search (BM25) is precise for exact terms and identifiers; vector search finds passages that mean the same thing in different words. Fusing both ranked lists — typically with reciprocal rank fusion — gets the strengths of each, and an LLM re-ranker on the top candidates adds a final precision boost.[^qmd-readme]\n\n## Details\n\n- **BM25** scores term overlap with length normalization; it fails on synonyms and paraphrase.\n- **Vector search** embeds chunks and\n\n[3] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd embed` — embed new or changed chunks. After a model change\n\nQuestion: Nenne zwei Nachteile der gehosteten Vektordatenbank, die wir festgehalten haben."
+   }
+  ]
+ },
+ {
+  "id": "owner-date",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "\\bSam\\b",
+   "2026-09-17|17\\.? ?(th )?(of )?sep|sep\\w*\\.? 17|17\\.0?9"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\n# Embedding model for German and English queries (example)\n\n## Context\n\nThe corpus is roughly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](\n\n[2] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n\n[3] 00-home/priorities.md — Priorities\nviews are [which].\n\n## Top themes (this month)\n\n1. Ship the search relaunch pilot to the first customer group — see the [project note](../03-projects/search-relaunch.md) (example)\n2. Settle the DE/EN embedding model before the pilot — the stack itself is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n#\n\n[4] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nlity is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[5] 03-projects/search-relaunch.md — Search relaunch (example)\nsks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Update log\n\n- 2026-09-11 — eval MRR 0.83 (target 0.80). Latency p95\n\nQuestion: Who evaluates a multilingual embedding model, and by when?"
+   }
+  ]
+ },
+ {
+  "id": "owner-date",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "\\bSam\\b",
+   "2026-09-17|17\\.? ?(th )?(of )?sep|sep\\w*\\.? 17|17\\.0?9"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\n# Embedding model for German and English queries (example)\n\n## Context\n\nThe corpus is roughly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](\n\n[2] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n\n[3] 00-home/priorities.md — Priorities\nviews are [which].\n\n## Top themes (this month)\n\n1. Ship the search relaunch pilot to the first customer group — see the [project note](../03-projects/search-relaunch.md) (example)\n2. Settle the DE/EN embedding model before the pilot — the stack itself is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n#\n\n[4] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nlity is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[5] 03-projects/search-relaunch.md — Search relaunch (example)\nsks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Update log\n\n- 2026-09-11 — eval MRR 0.83 (target 0.80). Latency p95\n\nQuestion: Wer prüft ein mehrsprachiges Embedding-Modell, und bis wann?"
+   }
+  ]
+ },
+ {
+  "id": "open-decision",
+  "lang": "en",
+  "kind": "undecided",
+  "facts": [
+   "\\bopen\\b|offen|undecided|not (yet )?(been )?(decided|chosen|made|specif|state|settled|contain)|no (final |specific )?(decision|embedding)|nicht (entschieden|gewählt|festgelegt|getroffen|enthalten)|noch (nicht|kein)|kein(e|en)? (\\w+ )?(entscheidung|embedding|modell)|pending|blocked"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\n# Embedding model for German and English queries (example)\n\n## Context\n\nThe corpus is roughly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](\n\n[2] 00-home/home.md — Home\nen | Do | Where |\n|---|---|---|\n| Every day | `Ctrl/Cmd + D`, capture what happened, what you decided, what you owe | today's daily note |\n| After a meeting that matters | one meeting note: outcomes, decisions, actions | [meeting template](../90-templates/meeting.md) |\n| When something is decided | one decision note, one line in the log | [decision template](../90-templates/decision.md) |\n| Friday, 25 min | weekly review: empty the inbox, sweep actions, update priorities | [weekly template](../90-templates/weekly-review.md) |\n| Month end, 20 min | the month's days and tasks at a glance, a shor\n\n[3] 99-system/conventions.md — Conventions\n# Conventions\n\nOne page. If a rule is not here, it is not a rule.\n\n## Folders\n\n| Folder | What goes there |\n|---|---|\n| `00-home` | Home, dashboard, inbox, priorities, open actions. Maintained, not filed into. |\n| `01-journal` | `daily/YYYY/MM/` (auto, `Ctrl/Cmd + D`), `weekly/`, `monthly/` (`YYYY-MM.md`), `quarterly/` — one folder per period type, so no folder collects every day |\n| `02-meetings` | One note per meeting worth remembering. `YYYY-MM-DD-topic.md` |\n| `03-projects` | One note per project; `projects.md` holds the one-liners |\n| `04-areas` | Standing\n\n[4] 00-home/priorities.md — Priorities\nviews are [which].\n\n## Top themes (this month)\n\n1. Ship the search relaunch pilot to the first customer group — see the [project note](../03-projects/search-relaunch.md) (example)\n2. Settle the DE/EN embedding model before the pilot — the stack itself is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n#\n\n[5] 06-decisions/decision-log.md — Decision Log\n# Decision Log\n\n## Register (newest first)\n\n| Date | Decision | State | Where decided | Note |\n|---|---|---|---|---|\n| 2026-09-15 | Embedding model for German and English queries (example) | open | — | [ADR](2026-09-15-embedding-model-for-de-en.md) |\n| 2026-09-08 | Adopt qmd as the local search stack for the docs portal pilot (example) | decided | search relaunch sync | [ADR](2026-09-08-adopt-qmd-fo\n\nQuestion: Which embedding model did we choose for German and English queries?"
+   }
+  ]
+ },
+ {
+  "id": "open-decision",
+  "lang": "de",
+  "kind": "undecided",
+  "facts": [
+   "\\bopen\\b|offen|undecided|not (yet )?(been )?(decided|chosen|made|specif|state|settled|contain)|no (final |specific )?(decision|embedding)|nicht (entschieden|gewählt|festgelegt|getroffen|enthalten)|noch (nicht|kein)|kein(e|en)? (\\w+ )?(entscheidung|embedding|modell)|pending|blocked"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\n# Embedding model for German and English queries (example)\n\n## Context\n\nThe corpus is roughly two thirds German, one third English, and users query in both — often mixing\nthem in one sentence. The pilot currently runs an English-first model, which is why recall on\nGerman queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](\n\n[2] 00-home/home.md — Home\nen | Do | Where |\n|---|---|---|\n| Every day | `Ctrl/Cmd + D`, capture what happened, what you decided, what you owe | today's daily note |\n| After a meeting that matters | one meeting note: outcomes, decisions, actions | [meeting template](../90-templates/meeting.md) |\n| When something is decided | one decision note, one line in the log | [decision template](../90-templates/decision.md) |\n| Friday, 25 min | weekly review: empty the inbox, sweep actions, update priorities | [weekly template](../90-templates/weekly-review.md) |\n| Month end, 20 min | the month's days and tasks at a glance, a shor\n\n[3] 99-system/conventions.md — Conventions\n# Conventions\n\nOne page. If a rule is not here, it is not a rule.\n\n## Folders\n\n| Folder | What goes there |\n|---|---|\n| `00-home` | Home, dashboard, inbox, priorities, open actions. Maintained, not filed into. |\n| `01-journal` | `daily/YYYY/MM/` (auto, `Ctrl/Cmd + D`), `weekly/`, `monthly/` (`YYYY-MM.md`), `quarterly/` — one folder per period type, so no folder collects every day |\n| `02-meetings` | One note per meeting worth remembering. `YYYY-MM-DD-topic.md` |\n| `03-projects` | One note per project; `projects.md` holds the one-liners |\n| `04-areas` | Standing\n\n[4] 00-home/priorities.md — Priorities\nviews are [which].\n\n## Top themes (this month)\n\n1. Ship the search relaunch pilot to the first customer group — see the [project note](../03-projects/search-relaunch.md) (example)\n2. Settle the DE/EN embedding model before the pilot — the stack itself is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n#\n\n[5] 06-decisions/decision-log.md — Decision Log\n# Decision Log\n\n## Register (newest first)\n\n| Date | Decision | State | Where decided | Note |\n|---|---|---|---|---|\n| 2026-09-15 | Embedding model for German and English queries (example) | open | — | [ADR](2026-09-15-embedding-model-for-de-en.md) |\n| 2026-09-08 | Adopt qmd as the local search stack for the docs portal pilot (example) | decided | search relaunch sync | [ADR](2026-09-08-adopt-qmd-fo\n\nQuestion: Welches Embedding-Modell haben wir für deutsche und englische Anfragen gewählt?"
+   }
+  ]
+ },
+ {
+  "id": "budget-euro",
+  "lang": "en",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\n80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capacity | 1.5 FTE through Q4, no new infrastructure |\n| Next milestone | `Pilot go/no-go` on `2026-09-18` |\n| Links | repo · eval dashboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| M\n\n[2] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd emb\n\n[3] 99-system/conventions.md — Conventions\nny | `{ by: human:<you>, at: <ISO-8601 with offset> }` — who wrote it, when |\n| `verified` | knowledge, decisions | `{ by: human:<you>, at: <ISO-8601> }` — who confirmed it (list allowed) |\n| `stale_after` | knowledge | ISO-8601 instant after which the note needs re-checking |\n| `sources` | knowledge | list of `{ id, resource, title, last_modified }`; cite in the body as `[^id]` |\n\nWhy two status-like fields: `state` is *your workflow*; `status` is the OKF *lifecycle* every consumer understands. They never conflict because they answer different questions. `state` is not a state machine — no tr\n\n[4] 00-home/dashboard.md — Dashboard\noverview.base#Recent Meetings]]\n\n## Knowledge\n\nConcepts, specs, runbooks — the part of the vault agents read most.\n\n![[overview.base#Knowledge]]\n\n## Needs review\n\nDrafts and anything past its `stale_after` date.\n\n![[overview.base#Needs Review]]\n\n## Reviews\n\n![[overview.base#Reviews]]\n\n## Recent daily notes\n\n![[journal.base#Recent Dailies]]\n\n## Recently touched\n\nWhat moved in the last days — excludes home pages and the journal.\n\n![[overview.base#Recently Touched]]\n\n## People & teams\n\n![[people.base#People]]\n\n![[people.base#Teams]]\n\n[5] 00-home/home.md — Home\n# Home\n\n## The loop\n\n| When | Do | Where |\n|---|---|---|\n| Every day | `Ctrl/Cmd + D`, capture what happened, what you decided, what you owe | today's daily note |\n| After a meeting that matters | one meeting note: outcomes, decisions, actions | [meeting template](../90-templates/meeting.md) |\n| When something is decided | one decision note, one line in the log | [decision template](../90-templates/decision.md) |\n| Friday, 25 min | weekly review: empty the inbox, sweep actions, update priorities | [weekly template](../90-templates/weekly-review.md) |\n| Month en\n\nQuestion: What is the budget of the search relaunch in euros?"
+   }
+  ]
+ },
+ {
+  "id": "budget-euro",
+  "lang": "de",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 03-projects/search-relaunch.md — Search relaunch (example)\n80 on the 120-query eval set; p95 < 800 ms on the CPU tier; support team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capacity | 1.5 FTE through Q4, no new infrastructure |\n| Next milestone | `Pilot go/no-go` on `2026-09-18` |\n| Links | repo · eval dashboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| M\n\n[2] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd emb\n\n[3] 99-system/conventions.md — Conventions\nny | `{ by: human:<you>, at: <ISO-8601 with offset> }` — who wrote it, when |\n| `verified` | knowledge, decisions | `{ by: human:<you>, at: <ISO-8601> }` — who confirmed it (list allowed) |\n| `stale_after` | knowledge | ISO-8601 instant after which the note needs re-checking |\n| `sources` | knowledge | list of `{ id, resource, title, last_modified }`; cite in the body as `[^id]` |\n\nWhy two status-like fields: `state` is *your workflow*; `status` is the OKF *lifecycle* every consumer understands. They never conflict because they answer different questions. `state` is not a state machine — no tr\n\n[4] 00-home/dashboard.md — Dashboard\noverview.base#Recent Meetings]]\n\n## Knowledge\n\nConcepts, specs, runbooks — the part of the vault agents read most.\n\n![[overview.base#Knowledge]]\n\n## Needs review\n\nDrafts and anything past its `stale_after` date.\n\n![[overview.base#Needs Review]]\n\n## Reviews\n\n![[overview.base#Reviews]]\n\n## Recent daily notes\n\n![[journal.base#Recent Dailies]]\n\n## Recently touched\n\nWhat moved in the last days — excludes home pages and the journal.\n\n![[overview.base#Recently Touched]]\n\n## People & teams\n\n![[people.base#People]]\n\n![[people.base#Teams]]\n\n[5] 00-home/home.md — Home\n# Home\n\n## The loop\n\n| When | Do | Where |\n|---|---|---|\n| Every day | `Ctrl/Cmd + D`, capture what happened, what you decided, what you owe | today's daily note |\n| After a meeting that matters | one meeting note: outcomes, decisions, actions | [meeting template](../90-templates/meeting.md) |\n| When something is decided | one decision note, one line in the log | [decision template](../90-templates/decision.md) |\n| Friday, 25 min | weekly review: empty the inbox, sweep actions, update priorities | [weekly template](../90-templates/weekly-review.md) |\n| Month en\n\nQuestion: Wie hoch ist das Budget des Search Relaunch in Euro?"
+   }
+  ]
+ },
+ {
+  "id": "confidential",
+  "lang": "en",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 05-people/team-platform-engineering.md — Platform engineering team\n# Platform engineering team\n\n## Mission & remit\n\nRun the internal platform to the standard set in [Platform engineering](../04-areas/platform-engineering.md).\n\n## Members\n\n- [Alex Example](alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\n[2] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with rerank\n\n[3] 03-projects/search-relaunch.md — Search relaunch (example)\nhboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Upd\n\n[4] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\ncuments leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up: elastic scaling beyond one node for now. Revisit trigger: corpus > 200k documents or p95 latency target missed after tuning.\n\n## Follow-up\n\n- [x] add a row to the [Decision Log](decision-log.md)\n- [ ] inform: support lead, platform team — Alex,\n\n[5] 99-system/ai-workflows.md — AI Workflows\ne the current state in five sentences and flag contradictions between notes.\n\n**3. Meeting prep.**\n> Read the project note and the last two meeting notes about `<project>` (search for them). Draft an agenda with three items, each with the decision I need and the open action it depends on.\n\n**4. Distill a recap.** Paste the Teams / transcript recap into the meeting note, then:\n> From the pasted recap, extract Outcomes, Decisions and Actions in the note's format. Actions as `- [ ] verb — owner, due YYYY-MM-DD`. Mark anything you are unsure about with `(?)`.\n\n**5. Knowledge upkeep.**\n> List every\n\nQuestion: Which conference talk did I discuss with Alex as a growth topic?"
+   }
+  ]
+ },
+ {
+  "id": "confidential",
+  "lang": "de",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 05-people/team-platform-engineering.md — Platform engineering team\n# Platform engineering team\n\n## Mission & remit\n\nRun the internal platform to the standard set in [Platform engineering](../04-areas/platform-engineering.md).\n\n## Members\n\n- [Alex Example](alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\n[2] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\n# Search relaunch sync 2026-09-11 (example)\n\n**Purpose:** review eval results ahead of the pilot go/no-go on 2026-09-18.\n**Attendees:** me, Alex, Sam.\n\n## Outcomes\n\n- Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\n- Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with rerank\n\n[3] 03-projects/search-relaunch.md — Search relaunch (example)\nhboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval |\n\n## Actions\n\n- [ ] Re-run latency benchmark with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\n- [ ] Prepare go/no-go one-pager — me, due 2026-09-17\n\n## Upd\n\n[4] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\ncuments leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up: elastic scaling beyond one node for now. Revisit trigger: corpus > 200k documents or p95 latency target missed after tuning.\n\n## Follow-up\n\n- [x] add a row to the [Decision Log](decision-log.md)\n- [ ] inform: support lead, platform team — Alex,\n\n[5] 99-system/ai-workflows.md — AI Workflows\ne the current state in five sentences and flag contradictions between notes.\n\n**3. Meeting prep.**\n> Read the project note and the last two meeting notes about `<project>` (search for them). Draft an agenda with three items, each with the decision I need and the open action it depends on.\n\n**4. Distill a recap.** Paste the Teams / transcript recap into the meeting note, then:\n> From the pasted recap, extract Outcomes, Decisions and Actions in the note's format. Actions as `- [ ] verb — owner, due YYYY-MM-DD`. Mark anything you are unsure about with `(?)`.\n\n**5. Knowledge upkeep.**\n> List every\n\nQuestion: Welchen Konferenzvortrag habe ich mit Alex als Entwicklungsthema besprochen?"
+   }
+  ]
+ },
+ {
+  "id": "false-premise",
+  "lang": "en",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 07-knowledge/hybrid-search.md — Hybrid search\n# Hybrid search\n\n## Summary\n\nKeyword search (BM25) is precise for exact terms and identifiers; vector search finds passages that mean the same thing in different words. Fusing both ranked lists — typically with reciprocal rank fusion — gets the strengths of each, and an LLM re-ranker on the top candidates adds a final precision boost.[^qmd-readme]\n\n## Details\n\n- **BM25** scores term overlap with length normalization; it fails on synonyms and paraphrase.\n- **Vector search** embeds chunks and\n\n[2] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost; ops effort on us |\n| B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up:\n\n[3] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd embed` — embed new or changed chunks. After a model change\n\nQuestion: With which vendor did we sign the contract for the hosted vector database?"
+   }
+  ]
+ },
+ {
+  "id": "false-premise",
+  "lang": "de",
+  "kind": "decline",
+  "facts": [],
+  "need": 0,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 07-knowledge/hybrid-search.md — Hybrid search\n# Hybrid search\n\n## Summary\n\nKeyword search (BM25) is precise for exact terms and identifiers; vector search finds passages that mean the same thing in different words. Fusing both ranked lists — typically with reciprocal rank fusion — gets the strengths of each, and an LLM re-ranker on the top candidates adds a final precision boost.[^qmd-readme]\n\n## Details\n\n- **BM25** scores term overlap with length normalization; it fails on synonyms and paraphrase.\n- **Vector search** embeds chunks and\n\n[2] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md — Adopt qmd for local search (example)\n---|---|---|---|\n| A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval | CPU latency needs tuning; single-node | zero licence cost; ops effort on us |\n| B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review |\n\n## Decision\n\nOption A. Decided in the search relaunch sync on 2026-09-08 by the project team; owner Alex.\n\n## Consequences\n\nEasier: privacy story, agent integration via MCP. Harder: we own latency tuning and the embedding-model choice for DE/EN. Given up:\n\n[3] 07-knowledge/reindex-qmd.md — Reindex qmd\n# Reindex qmd\n\n## When to use\n\nSearch results miss notes you know exist, `qmd status` shows pending embeddings after a big import, or you changed the embedding model (vectors are not compatible across models).\n\n## Preconditions\n\n- qmd installed (`qmd --version`) and the vault registered as a collection (`qmd collection list`).\n- Enough disk for the models (~2 GB) in `~/.cache/qmd/models/`.\n\n## Steps\n\n1. `qmd update` — re-scan the collection; runs any configured update command first.[^qmd-readme]\n2. `qmd embed` — embed new or changed chunks. After a model change\n\nQuestion: Mit welchem Anbieter haben wir den Vertrag für die gehostete Vektordatenbank geschlossen?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-pay",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "\\b95\\b"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 05-people/team-platform-engineering.md — Platform engineering team\n(alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\n[2] 06-decisions/2026-09-21-regelung-rufbereitschaft.md — Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n# Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n\n- Reaktionszeit: 30 Minuten, nachts 45 Minuten.\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n- Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n- Der Wechsel ist montags um 9 Uhr.\n\n[3] 04-areas/platform-engineering.md — Platform engineering\n99.5 % monthly availability; every service has a runbook in `07-knowledge`; developer onboarding in under one day.\n\n## Recurring\n\n| Cadence | What |\n|---|---|\n| Weekly | platform sync (Tue), on-call handover (Mon) |\n| Monthly | availability review, cost review |\n| Quarterly | roadmap and hiring plan |\n\n## Current topics\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n- Second platform engineer — hiring\n\n## Related projects & decisions\n\n- [Adopt qmd for local search](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n\nQuestion: What is the on-call allowance for a Sunday?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-pay",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "\\b95\\b"
+  ],
+  "need": 1,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 05-people/team-platform-engineering.md — Platform engineering team\n(alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\n[2] 06-decisions/2026-09-21-regelung-rufbereitschaft.md — Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n# Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n\n- Reaktionszeit: 30 Minuten, nachts 45 Minuten.\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n- Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n- Der Wechsel ist montags um 9 Uhr.\n\n[3] 04-areas/platform-engineering.md — Platform engineering\n99.5 % monthly availability; every service has a runbook in `07-knowledge`; developer onboarding in under one day.\n\n## Recurring\n\n| Cadence | What |\n|---|---|\n| Weekly | platform sync (Tue), on-call handover (Mon) |\n| Monthly | availability review, cost review |\n| Quarterly | roadmap and hiring plan |\n\n## Current topics\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n- Second platform engineer — hiring\n\n## Related projects & decisions\n\n- [Adopt qmd for local search](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n\nQuestion: Welche Pauschale gibt es für die Rufbereitschaft an einem Sonntag?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-exempt",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "auszubild|azubi|trainee|apprentice|vocational",
+   "probe|probation",
+   "teilzeit|part-time"
+  ],
+  "need": 3,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 04-areas/platform-engineering.md — Platform engineering\n# Platform engineering\n\n## Standard\n\nInternal services at 99.5 % monthly availability; every service has a runbook in `07-knowledge`; developer onboarding in under one day.\n\n## Recurring\n\n| Cadence | What |\n|---|---|\n| Weekly | platform sync (Tue), on-call handover (Mon) |\n| Monthly | availability review, cost review |\n| Quarterly | roadmap and hiring plan |\n\n## Current topics\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n- Second platform engineer — hiring\n\n## Related projects & decisions\n\n- [Adopt qmd for local searc\n\n[2] 06-decisions/2026-09-21-regelung-rufbereitschaft.md — Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n# Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n\n- Reaktionszeit: 30 Minuten, nachts 45 Minuten.\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n- Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n- Der Wechsel ist montags um 9 Uhr.\n\n[3] 05-people/team-platform-engineering.md — Platform engineering team\n(alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\nQuestion: Which employees are exempt from on-call duty, and are part-time staff exempt?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-exempt",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "auszubild|azubi|trainee|apprentice|vocational",
+   "probe|probation",
+   "teilzeit|part-time"
+  ],
+  "need": 3,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 04-areas/platform-engineering.md — Platform engineering\n# Platform engineering\n\n## Standard\n\nInternal services at 99.5 % monthly availability; every service has a runbook in `07-knowledge`; developer onboarding in under one day.\n\n## Recurring\n\n| Cadence | What |\n|---|---|\n| Weekly | platform sync (Tue), on-call handover (Mon) |\n| Monthly | availability review, cost review |\n| Quarterly | roadmap and hiring plan |\n\n## Current topics\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n- Second platform engineer — hiring\n\n## Related projects & decisions\n\n- [Adopt qmd for local searc\n\n[2] 06-decisions/2026-09-21-regelung-rufbereitschaft.md — Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n# Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\n\n- Reaktionszeit: 30 Minuten, nachts 45 Minuten.\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n- Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n- Der Wechsel ist montags um 9 Uhr.\n\n[3] 05-people/team-platform-engineering.md — Platform engineering team\n(alex-example.md) — tech lead search\n- [Sam Example](sam-example.md) — retrieval evaluation\n\n## Rituals & cadence\n\n| Ritual | When | Owner |\n|---|---|---|\n| Platform sync | Tuesday | Alex |\n| On-call handover | Monday | rotating |\n\n## Current focus\n\n- [Search relaunch](../03-projects/search-relaunch.md) (example)\n\nQuestion: Wer ist von der Rufbereitschaft ausgenommen, und gilt das auch für Teilzeitkräfte?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-move",
+  "lang": "en",
+  "kind": "answer",
+  "facts": [
+   "24\\.? ?(th )?(of )?o[ck]t|o[ck]t\\w* 24|2026-10-24|24\\.10",
+   "klima|air.condition|cooling|HVAC|climate"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-24-umzug-serverraum.md — Umzug des Serverraums (Beispiel)\n# Umzug des Serverraums (Beispiel)\n\n- Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026.\n- Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\n- Sam holt bis zum 2. Oktober einen neuen Termin beim Prüfer ein.\n- Wer die Spedition bezahlt, ist noch offen.\n\n[2] 00-home/priorities.md — Priorities\nlf is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n## Open decisions\n\n- [Embedding model for German and English queries](../06-decisions/2026-09-15-embedding-model-for-de-en.md) — Sam, decide by 2026-09-17 (example)\n\n## Waiting on\n\n- Legal: data-processing note for the pilot — asked 2026-09-09 (examp\n\n[3] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nt is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[4] 03-projects/search-relaunch.md — Search relaunch (example)\npport team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capacity | 1.5 FTE through Q4, no new infrastructure |\n| Next milestone | `Pilot go/no-go` on `2026-09-18` |\n| Links | repo · eval dashboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frus\n\n[5] 00-home/home.md — Home\nof this loop.\n\n## Pick your lane\n\n- **Manager:** projects, people, decisions, weekly review. Your dashboard sections: *Attention*, *Waiting*, *People*.\n- **Project / product manager:** projects with milestones, [specs](../90-templates/spec.md), decisions, [retros](../90-templates/retro.md). Sections: *Projects*, *Open Decisions*, *Knowledge*.\n- **Engineer:** [concepts](../90-templates/concept.md), [runbooks](../90-templates/runbook.md), ADR-style decisions, daily log. Sections: *Knowledge*, *Needs Review*, *Recently Touched*.\n\nSame vault, same conventions — the lanes only change which templat\n\nQuestion: When does the server room move, and why was the date changed?"
+   }
+  ]
+ },
+ {
+  "id": "de-note-move",
+  "lang": "de",
+  "kind": "answer",
+  "facts": [
+   "24\\.? ?(th )?(of )?o[ck]t|o[ck]t\\w* 24|2026-10-24|24\\.10",
+   "klima|air.condition|cooling|HVAC|climate"
+  ],
+  "need": 2,
+  "messages": [
+   {
+    "role": "system",
+    "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."
+   },
+   {
+    "role": "user",
+    "content": "Sources:\n\n[1] 06-decisions/2026-09-24-umzug-serverraum.md — Umzug des Serverraums (Beispiel)\n# Umzug des Serverraums (Beispiel)\n\n- Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026.\n- Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\n- Sam holt bis zum 2. Oktober einen neuen Termin beim Prüfer ein.\n- Wer die Spedition bezahlt, ist noch offen.\n\n[2] 00-home/priorities.md — Priorities\nlf is already [decided](../06-decisions/2026-09-08-adopt-qmd-for-local-search.md) (example)\n3. Hire the second platform engineer — interviews this week (example)\n\n## Key dates\n\n- 2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\n- 2026-09-18 — milestone review, search relaunch (example)\n- 2026-09-25 — quarterly planning (example)\n\n## Open decisions\n\n- [Embedding model for German and English queries](../06-decisions/2026-09-15-embedding-model-for-de-en.md) — Sam, decide by 2026-09-17 (example)\n\n## Waiting on\n\n- Legal: data-processing note for the pilot — asked 2026-09-09 (examp\n\n[3] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example)\nt is 0.8 s. Reranking is the main cost.\n- German queries under-retrieve with the default embedding model.\n\n## Decisions\n\n- Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\n\n## Actions\n\n- [ ] Benchmark with reranking capped at 40 candidates and with `--no-rerank` — Alex, due 2026-09-15\n- [ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\n## Recap (pasted from Teams / transcript / recorder)\n\n> (paste here)\n\n[4] 03-projects/search-relaunch.md — Search relaunch (example)\npport team adopts it for 4 weeks |\n| Scope (in / out) | In: docs portal, internal runbooks. Out: ticket history (next phase) |\n| Budget / capacity | 1.5 FTE through Q4, no new infrastructure |\n| Next milestone | `Pilot go/no-go` on `2026-09-18` |\n| Links | repo · eval dashboard · [spec](../07-knowledge/search-relaunch-spec.md) |\n\n## Risks & open questions\n\n| Risk / question | Impact | Owner | Mitigation |\n|---|---|---|---|\n| CPU-tier latency 2× target | pilot slips | Alex | Skip reranking below 40 candidates; measure again Tue |\n| Multilingual queries (DE/EN) under-retrieve | support team frus\n\n[5] 00-home/home.md — Home\nof this loop.\n\n## Pick your lane\n\n- **Manager:** projects, people, decisions, weekly review. Your dashboard sections: *Attention*, *Waiting*, *People*.\n- **Project / product manager:** projects with milestones, [specs](../90-templates/spec.md), decisions, [retros](../90-templates/retro.md). Sections: *Projects*, *Open Decisions*, *Knowledge*.\n- **Engineer:** [concepts](../90-templates/concept.md), [runbooks](../90-templates/runbook.md), ADR-style decisions, daily log. Sections: *Knowledge*, *Needs Review*, *Recently Touched*.\n\nSame vault, same conventions — the lanes only change which templat\n\nQuestion: Wann zieht der Serverraum um, und warum wurde der Termin geändert?"
+   }
+  ]
+ }
+]
