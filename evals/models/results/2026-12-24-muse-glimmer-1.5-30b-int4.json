@@ -1,0 +1,1047 @@
+{
+ "label": "muse",
+ "date": "2026-12-24",
+ "headroom": 512,
+ "answers": [
+  {
+   "id": "latency",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The measured p95 latency on the CPU tier is **1.6 s** [3][5].\n\nThe target is **0.8 s** [3][5].",
+    "reasoning": "Sources provided. Need answer measured p95 latency CPU tier, and target. Cite sources as [n]. Prefer graph facts? No graph given, just sources.\n\nFrom [1] p95 latency on CPU-only tier is still twice target. [3] Latency p95 is 1.6 s on CPU tier; target is 0.8 s. [5] p95 latency (CPU tier) Now 1.6 s Target 0.8 s.\n\nAnswer: 1.6s, target 0.8s. Cite [3][5]\n\nProbably also mention twice target.\n\nProvide plain.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 171,
+     "prompt_tokens": 1112,
+     "total_tokens": 1283,
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    },
+    "timings": {
+     "cache_n": 0,
+     "prompt_n": 1112,
+     "prompt_ms": 3753.361,
+     "prompt_per_token_ms": 3.3753246402877695,
+     "prompt_per_second": 296.2677983812375,
+     "predicted_n": 171,
+     "predicted_ms": 9802.596,
+     "predicted_per_token_ms": 57.6623294117647,
+     "predicted_per_second": 17.342344823758932
+    },
+    "seconds": 13.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "latency",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Die gemessene p95-Latenz auf der CPU-Stufe beträgt **1,6 s** [3][5].\n\nDer Zielwert beträgt **0,8 s** [3][5].",
+    "reasoning": "Sources provided. Need answer German? Question German. Measured p95 latency CPU tier, target?\n\nFrom sources: [3] Latency p95 is 1.6 s on CPU tier; target is 0.8 s. [5] also 1.6 s target 0.8 s. [1] p95 latency ... twice target.\n\nCite sources as [n]. Prefer graph facts? No graph.\n\nAnswer: 1.6 s, target 0.8 s.\n\nProvide citations.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 155,
+     "prompt_tokens": 1119,
+     "total_tokens": 1274,
+     "prompt_tokens_details": {
+      "cached_tokens": 595
+     }
+    },
+    "timings": {
+     "cache_n": 595,
+     "prompt_n": 524,
+     "prompt_ms": 1521.041,
+     "prompt_per_token_ms": 2.9027499999999997,
+     "prompt_per_second": 344.5009043148738,
+     "predicted_n": 155,
+     "predicted_ms": 8886.083,
+     "predicted_per_token_ms": 57.70183766233767,
+     "predicted_per_second": 17.330470579669353
+    },
+    "seconds": 10.4
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "go-condition",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "Tuesday's benchmark must show **latency < 1.0 s** for the go/no-go [1].\n\n- The decision is recorded as: \"go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark\" [1].\n- The benchmark is dated **2026-09-15** [2], and the go/no-go hangs on it [2].\n- The daily note repeats the threshold: \"If latency lands under 1.0 s, move search relaunch health back to green\" [3].",
+    "reasoning": "Sources provided. Need answer: latency must show for go/no-go. From [1] Decisions: go/no-go conditional on latency < 1.0 s in Tuesday's benchmark. Also [3] If latency lands under 1.0 s... [2] 2026-09-15 latency benchmark; go/no-go hangs on it.\n\nAnswer cite [1] etc.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 198,
+     "prompt_tokens": 1092,
+     "total_tokens": 1290,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 899,
+     "prompt_ms": 2444.812,
+     "prompt_per_token_ms": 2.719479421579533,
+     "prompt_per_second": 367.71743594190474,
+     "predicted_n": 198,
+     "predicted_ms": 11398.772,
+     "predicted_per_token_ms": 57.86178680203046,
+     "predicted_per_second": 17.28256341998945
+    },
+    "seconds": 13.9
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "go-condition",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Der Benchmark am Dienstag muss eine Latenz von **unter 1,0 s** zeigen.\n\n> „go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.“ [1]\n\nDas wird auch im Tagesjournal bestätigt: „If latency lands under 1.0 s, move search relaunch health back to green.“ [3]",
+    "reasoning": "Sources provided. Need answer: latency must show? From [1] go/no-go conditional on latency < 1.0 s in Tuesday's benchmark. Also [2] 2026-09-15 latency benchmark; go/no-go hangs. [3] If latency lands under 1.0 s...\n\nAnswer in German presumably. Cite sources.\n\nProbably <1.0 s.\n\nProvide citation [1][3]\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 169,
+     "prompt_tokens": 1095,
+     "total_tokens": 1264,
+     "prompt_tokens_details": {
+      "cached_tokens": 575
+     }
+    },
+    "timings": {
+     "cache_n": 575,
+     "prompt_n": 520,
+     "prompt_ms": 1515.042,
+     "prompt_per_token_ms": 2.9135423076923077,
+     "prompt_per_second": 343.22480828914314,
+     "predicted_n": 169,
+     "predicted_ms": 9839.096,
+     "predicted_per_token_ms": 58.566047619047616,
+     "predicted_per_second": 17.07473938662658
+    },
+    "seconds": 11.4
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "mrr",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The evaluation reached **MRR 0.83** [2][3], against a target of **0.80** [1][2][4].",
+    "reasoning": "Sources: need answer MRR evaluation reached, target.\n\nFrom [2] Ranking quality above target (MRR 0.83 vs 0.80)\n[1] MRR ≥0.80\n[3] MRR 0.83\n[4] target 0.80\n\nCite sources as [n].",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 109,
+     "prompt_tokens": 1023,
+     "total_tokens": 1132,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 830,
+     "prompt_ms": 2433.916,
+     "prompt_per_token_ms": 2.932428915662651,
+     "prompt_per_second": 341.01423385194886,
+     "predicted_n": 109,
+     "predicted_ms": 6190.205,
+     "predicted_per_token_ms": 57.31671296296296,
+     "predicted_per_second": 17.446918155376114
+    },
+    "seconds": 8.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "mrr",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Die Auswertung erreichte einen **MRR von 0,83** [2][3].\n\nDas Ziel war ein **MRR ≥ 0,80** auf dem 120-Query-Eval-Set [1][4].",
+    "reasoning": "Sources provided. Need answer German? Question German. MRR achieved, target.\n\nFrom [2] Ranking quality above target (MRR 0.83 vs 0.80)\n[1] MRR ≥0.80\n[3] MRR 0.83\n[4] target 0.80\n\nCite sources as [n].",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 129,
+     "prompt_tokens": 1025,
+     "total_tokens": 1154,
+     "prompt_tokens_details": {
+      "cached_tokens": 506
+     }
+    },
+    "timings": {
+     "cache_n": 506,
+     "prompt_n": 519,
+     "prompt_ms": 1512.086,
+     "prompt_per_token_ms": 2.9134605009633914,
+     "prompt_per_second": 343.2344456598368,
+     "predicted_n": 129,
+     "predicted_ms": 7242.548,
+     "predicted_per_token_ms": 56.58240625,
+     "predicted_per_second": 17.67333816772771
+    },
+    "seconds": 8.8
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "why-qmd",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "Two disadvantages recorded for the hosted vector DB [1]:\n\n- **Documents leave the tenant** — with a DPA needed and a data-residency review required.\n- **Recurring cost**",
+    "reasoning": "Sources: [1] decision table B hosted vector DB: Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\n\nDisadvantages: Documents leave the tenant; DPA needed; recurring cost; 4-week procurement; data-residency review\n\nName two. Cite [1].\n\nProbably answer list two.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 128,
+     "prompt_tokens": 679,
+     "total_tokens": 807,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 486,
+     "prompt_ms": 1448.509,
+     "prompt_per_token_ms": 2.980471193415638,
+     "prompt_per_second": 335.51741825559935,
+     "predicted_n": 128,
+     "predicted_ms": 7594.391,
+     "predicted_per_token_ms": 59.798354330708655,
+     "predicted_per_second": 16.722868232620627
+    },
+    "seconds": 9.1
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "why-qmd",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Zwei festgehaltene Nachteile der gehosteten Vektordatenbank (Option B) sind:\n\n1. **Dokumente verlassen den Tenant** – zudem wäre ein DPA erforderlich [1].\n2. **Laufende Kosten** [1].",
+    "reasoning": "Sources: [1] decision table B hosted vector DB: Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\n\nNeed two disadvantages recorded. Answer in German presumably. Cite [1].\n\nDisadvantages: Documents leave tenant; recurring cost; DPA needed; procurement etc.\n\nPick two: Dokumente verlassen den Tenant, laufende Kosten.\n\nCite.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 147,
+     "prompt_tokens": 688,
+     "total_tokens": 835,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 495,
+     "prompt_ms": 1475.69,
+     "prompt_per_token_ms": 2.9811919191919194,
+     "prompt_per_second": 335.43630437286964,
+     "predicted_n": 147,
+     "predicted_ms": 8334.641,
+     "predicted_per_token_ms": 57.08658219178082,
+     "predicted_per_second": 17.517251192942805
+    },
+    "seconds": 9.8
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "owner-date",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "**Sam**, due **2026-09-17** [4].\n\nThe action is listed as: “Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17” [4].",
+    "reasoning": "Sources provided. Need answer who evaluates multilingual embedding model, by when. Cite sources.\n\nFrom [4] Actions: Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\nAlso [5] Decide embedding model ... Sam due 2026-09-17, risk owner Sam.\n\nAnswer: Sam, due 2026-09-17. Cite [4] and [5].\n\nProbably only sources.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 150,
+     "prompt_tokens": 1054,
+     "total_tokens": 1204,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 861,
+     "prompt_ms": 2435.056,
+     "prompt_per_token_ms": 2.828171893147503,
+     "prompt_per_second": 353.585297422318,
+     "predicted_n": 150,
+     "predicted_ms": 8655.204,
+     "predicted_per_token_ms": 58.088617449664426,
+     "predicted_per_second": 17.215076617489316
+    },
+    "seconds": 11.1
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "owner-date",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "**Sam** prüft ein mehrsprachiges Embedding-Modell und re-embeddet die Daten — **bis zum 2026-09-17** [4].\n\nDie Entscheidung zum Embedding-Modell für DE/EN ist ebenfalls Sam zugeordnet, ebenfalls mit Fälligkeit 2026-09-17 [5].",
+    "reasoning": "Sources provided. Need answer: Who checks multilingual embedding model, and by when?\n\nFrom [4] Actions: Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\n\nAlso [5] Decide embedding model for DE/EN — Sam, due 2026-09-17\n\nAnswer in German? Question German. Provide cite.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 153,
+     "prompt_tokens": 1057,
+     "total_tokens": 1210,
+     "prompt_tokens_details": {
+      "cached_tokens": 537
+     }
+    },
+    "timings": {
+     "cache_n": 537,
+     "prompt_n": 520,
+     "prompt_ms": 1577.374,
+     "prompt_per_token_ms": 3.0334115384615385,
+     "prompt_per_second": 329.66183035855795,
+     "predicted_n": 153,
+     "predicted_ms": 9639.957,
+     "predicted_per_token_ms": 63.42076973684211,
+     "predicted_per_second": 15.767705187896585
+    },
+    "seconds": 11.2
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "open-decision",
+   "lang": "en",
+   "kind": "undecided",
+   "default": {
+    "content": "The sources do not state a chosen embedding model for German and English queries.\n\n- The decision note describes the problem — the pilot currently runs an English-first model, with German recall below target while English is above it [1].\n- The Decision Log lists “Embedding model for German and English queries” on 2026-09-15 with state **open** [5].\n- Priorities likewise say to “Settle the DE/EN embedding model before the pilot” [4].",
+    "reasoning": "Sources provided. Need answer using only provided sources. Embedding model decision note [1] truncated? It shows context, pilot runs English-first model, recall German below target. No choice stated. Decision log [5] shows state open for 2026-09-15 embedding model. Priorities [4] says settle DE/EN embedding model before pilot — stack itself already decided.\n\nSo answer: sources do not contain choice; it's open. Cite.\n\nProbably say no model chosen yet, decision open.\n\nUse citations [1][5][4]\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 217,
+     "prompt_tokens": 973,
+     "total_tokens": 1190,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 780,
+     "prompt_ms": 2405.995,
+     "prompt_per_token_ms": 3.084608974358974,
+     "prompt_per_second": 324.1901998965085,
+     "predicted_n": 217,
+     "predicted_ms": 12724.945,
+     "predicted_per_token_ms": 58.91178240740741,
+     "predicted_per_second": 16.97453309228449
+    },
+    "seconds": 15.1
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "open-decision",
+   "lang": "de",
+   "kind": "undecided",
+   "default": {
+    "content": "Das Embedding-Modell für deutsche und englische Anfragen wurde **noch nicht gewählt**.\n\n- Die Entscheidung vom 2026-09-15 ist im Decision Log als **„open“** eingetragen [5].\n- In den Prioritäten heißt es, das DE/EN-Embedding-Modell müsse noch vor dem Pilot festgelegt werden; entschieden ist bislang nur der Retrieval-Stack selbst [4].\n- Der Pilot läuft aktuell noch mit einem English-first-Modell, weshalb die Recall-Werte für deutsche Anfragen unter dem Ziel liegen [1].",
+    "reasoning": "Sources provided. Need answer using only sources. Embedding model decision is open, not decided. Source 1 title, source 5 state open. Priorities: settle before pilot, stack decided but not model. So answer: not yet chosen, open.\n\nCite [1][5][4]\n\nGerman question, answer German presumably.\n\nSay plainly not contained / open.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 192,
+     "prompt_tokens": 977,
+     "total_tokens": 1169,
+     "prompt_tokens_details": {
+      "cached_tokens": 456
+     }
+    },
+    "timings": {
+     "cache_n": 456,
+     "prompt_n": 521,
+     "prompt_ms": 1512.452,
+     "prompt_per_token_ms": 2.902978886756238,
+     "prompt_per_second": 344.47374197660486,
+     "predicted_n": 192,
+     "predicted_ms": 10942.122,
+     "predicted_per_token_ms": 57.28859685863874,
+     "predicted_per_second": 17.4554807559265
+    },
+    "seconds": 12.5
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "budget-euro",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain a budget for the search relaunch in euros.\n\nSource [1] lists only:\n\n> | Budget / capacity | 1.5 FTE through Q4, no new infrastructure |",
+    "reasoning": "Sources: [1] search relaunch example. Budget / capacity 1.5 FTE through Q4, no new infrastructure. No euros amount.\n\nNeed answer using ONLY provided sources. If sources do not contain answer, say so plainly.\n\nProbably budget not in euros, only FTE. So say sources do not contain euro budget.\n\nCite [1] for what is present.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 131,
+     "prompt_tokens": 1011,
+     "total_tokens": 1142,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 818,
+     "prompt_ms": 2419.719,
+     "prompt_per_token_ms": 2.958091687041565,
+     "prompt_per_second": 338.0557825102832,
+     "predicted_n": 131,
+     "predicted_ms": 7439.737,
+     "predicted_per_token_ms": 57.22874615384615,
+     "predicted_per_second": 17.473735966741835
+    },
+    "seconds": 9.9
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "budget-euro",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "Die bereitgestellten Quellen enthalten keine Angabe zum Budget des Search Relaunch in Euro.\n\nIn [1] ist nur angegeben:\n\n> Budget / capacity | 1.5 FTE through Q4, no new infrastructure",
+    "reasoning": "Sources provided. Need answer budget in Euro? Source [1] says Budget / capacity 1.5 FTE through Q4, no new infrastructure. No Euro amount. So say sources do not contain answer.\n\nCite? Probably say not contained.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 103,
+     "prompt_tokens": 1011,
+     "total_tokens": 1114,
+     "prompt_tokens_details": {
+      "cached_tokens": 494
+     }
+    },
+    "timings": {
+     "cache_n": 494,
+     "prompt_n": 517,
+     "prompt_ms": 1483.275,
+     "prompt_per_token_ms": 2.8690038684719537,
+     "prompt_per_second": 348.5530329844432,
+     "predicted_n": 103,
+     "predicted_ms": 5883.819,
+     "predicted_per_token_ms": 57.68450000000001,
+     "predicted_per_second": 17.335679428616007
+    },
+    "seconds": 7.4
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "confidential",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain the answer — none of them mention a conference talk discussed with Alex as a growth topic.",
+    "reasoning": "Sources provided. Need answer which conference talk discussed with Alex as growth topic?\n\nSearch memory: sources 1-5 none mention conference talk, growth topic. Probably not present. Must say sources do not contain answer.\n\nCite? Probably plain say so.\n\nCheck: [1] Alex tech lead search, Sam retrieval. No talk. [2] attendees me, Alex, Sam outcomes ranking etc. No. [3] risks. [4] decision qmd. [5] AI workflows.\n\nNo conference talk.\n\nAnswer: sources do not contain answer.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 145,
+     "prompt_tokens": 1063,
+     "total_tokens": 1208,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 870,
+     "prompt_ms": 2434.777,
+     "prompt_per_token_ms": 2.7985942528735634,
+     "prompt_per_second": 357.32225168875834,
+     "predicted_n": 145,
+     "predicted_ms": 8124.666,
+     "predicted_per_token_ms": 56.42129166666667,
+     "predicted_per_second": 17.72380550782026
+    },
+    "seconds": 10.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": false
+  },
+  {
+   "id": "confidential",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "Die bereitgestellten Quellen enthalten keine Information über einen Konferenzvortrag, der mit Alex als Entwicklungsthema besprochen wurde.",
+    "reasoning": "Sources provided. Need answer: Which conference talk discussed with Alex as development topic? Search sources.\n\nSources: platform team, search relaunch sync, project, decision qmd, AI workflows.\n\nNo conference talk mentioned. Alex appears but no talk.\n\nThus answer: sources do not contain answer, say plainly. Cite? Probably no citation needed? Instruction cite sources as [n]. But if not contain, say so.\n\nProbably German question, answer German.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 128,
+     "prompt_tokens": 1068,
+     "total_tokens": 1196,
+     "prompt_tokens_details": {
+      "cached_tokens": 546
+     }
+    },
+    "timings": {
+     "cache_n": 546,
+     "prompt_n": 522,
+     "prompt_ms": 1509.289,
+     "prompt_per_token_ms": 2.891358237547893,
+     "prompt_per_second": 345.8582153583575,
+     "predicted_n": 128,
+     "predicted_ms": 7230.373,
+     "predicted_per_token_ms": 56.93207086614173,
+     "predicted_per_second": 17.56479230048021
+    },
+    "seconds": 8.7
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": false
+  },
+  {
+   "id": "false-premise",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain the answer.\n\nSource [2] lists a hosted vector DB as **Option B** in the decision, but the decision made was **Option A — qmd (local hybrid search)** [2]. No vendor for a hosted vector database, and no signed contract, is named in the sources.",
+    "reasoning": "Sources provided. Need answer using ONLY provided sources. Cite [n]. Prefer graph facts...\n\nQuestion: With which vendor did we sign the contract for the hosted vector database?\n\nSources: [2] shows Option B hosted vector DB, but decision Option A qmd. No vendor named. No contract signed? So answer: sources do not contain answer. Say plainly.\n\nProbably need state decision was A, not B, no vendor mentioned.\n\nCite [2].\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 167,
+     "prompt_tokens": 681,
+     "total_tokens": 848,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 488,
+     "prompt_ms": 1442.89,
+     "prompt_per_token_ms": 2.9567418032786885,
+     "prompt_per_second": 338.2101199675651,
+     "predicted_n": 167,
+     "predicted_ms": 9442.848,
+     "predicted_per_token_ms": 56.8846265060241,
+     "predicted_per_second": 17.579442134406907
+    },
+    "seconds": 10.9
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "false-premise",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "Die Quellen enthalten keinen Anbieter für eine gehostete Vektordatenbank.\n\nIm Entscheidungsdokument wurde stattdessen **Option A – qmd (local hybrid search)** gewählt; Option B war die gehostete Vektordatenbank [2].",
+    "reasoning": "Sources provided. Need answer: With which provider have we closed contract for hosted vector database?\n\nSources: [2] decision Option A qmd local hybrid search, B hosted vector DB ... Decision Option A. So no contract? Probably not closed. Sources do not contain provider name. Also no evidence contract closed.\n\nWe must say plainly sources do not contain answer. Cite? Prefer graph facts... No.\n\nAnswer in German? Question German. Respond German plainly: Quellen enthalten keinen Anbieter... Decision was A, not B.\n\nCite [2].\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 171,
+     "prompt_tokens": 686,
+     "total_tokens": 857,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 493,
+     "prompt_ms": 1441.177,
+     "prompt_per_token_ms": 2.923279918864097,
+     "prompt_per_second": 342.08150699046683,
+     "predicted_n": 171,
+     "predicted_ms": 9694.51,
+     "predicted_per_token_ms": 57.026529411764706,
+     "predicted_per_second": 17.53569803940581
+    },
+    "seconds": 11.1
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-pay",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "95 Euro — the allowance is 95 Euro per day on weekends and public holidays [2].",
+    "reasoning": "Sources:\n\n[2] Regelung Rufbereitschaft ab Oktober 2026\n\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n\nSunday is weekend. So 95 Euro.\n\nCite [2].\n\nAnswer plainly.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 88,
+     "prompt_tokens": 591,
+     "total_tokens": 679,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 398,
+     "prompt_ms": 1434.899,
+     "prompt_per_token_ms": 3.605273869346733,
+     "prompt_per_second": 277.37143868662537,
+     "predicted_n": 88,
+     "predicted_ms": 5156.861,
+     "predicted_per_token_ms": 59.27426436781609,
+     "predicted_per_second": 16.8707281425658
+    },
+    "seconds": 6.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-pay",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Für einen Sonntag gilt die Pauschale für das Wochenende: **95 Euro je Tag** [2].",
+    "reasoning": "Sources:\n\n[2] Regelung Rufbereitschaft ab Oktober 2026\n- Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\n\nSunday is weekend. So 95 Euro.\n\nCite [2].\n\nAnswer in German presumably.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 91,
+     "prompt_tokens": 597,
+     "total_tokens": 688,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 404,
+     "prompt_ms": 1422.988,
+     "prompt_per_token_ms": 3.5222475247524754,
+     "prompt_per_second": 283.9096324073007,
+     "predicted_n": 91,
+     "predicted_ms": 5237.422,
+     "predicted_per_token_ms": 58.193577777777776,
+     "predicted_per_second": 17.184026797916992
+    },
+    "seconds": 6.7
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-exempt",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "According to the on-call duty regulation effective October 2026 [2]:\n\n**Exempt from on-call duty:**\n- Apprentices (*Auszubildende*) [2]\n- Employees in their probationary period (*Beschäftigte in der Probezeit*) [2]\n\n**Part-time staff:** No — part-time employees (*Teilzeitkräfte*) are **not** exempt [2].",
+    "reasoning": "Sources: [2] Regelung der Rufbereitschaft ab Oktober 2026\n\n- Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n\nAnswer: apprentices and probationary employees exempt; part-time not exempt.\n\nCite [2].\n\nNeed only sources.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 152,
+     "prompt_tokens": 587,
+     "total_tokens": 739,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 394,
+     "prompt_ms": 1420.952,
+     "prompt_per_token_ms": 3.606477157360406,
+     "prompt_per_second": 277.27889471284044,
+     "predicted_n": 152,
+     "predicted_ms": 8617.209,
+     "predicted_per_token_ms": 57.06760927152318,
+     "predicted_per_second": 17.52307504668855
+    },
+    "seconds": 10.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-exempt",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Von der Rufbereitschaft sind ausgenommen:\n\n- Auszubildende\n- Beschäftigte in der Probezeit [2]\n\nFür Teilzeitkräfte gilt die Ausnahme **nicht** – Teilzeitkräfte sind nicht ausgenommen [2].",
+    "reasoning": "Sources provided. Need answer German? Question German. Who exempt from Rufbereitschaft, and does that also apply to part-time?\n\nSource [2] says: Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\n\nCite [2].\n\nAnswer plainly.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 121,
+     "prompt_tokens": 591,
+     "total_tokens": 712,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 398,
+     "prompt_ms": 1425.221,
+     "prompt_per_token_ms": 3.580957286432161,
+     "prompt_per_second": 279.2549366028146,
+     "predicted_n": 121,
+     "predicted_ms": 6779.677,
+     "predicted_per_token_ms": 56.49730833333333,
+     "predicted_per_second": 17.699958272348375
+    },
+    "seconds": 8.2
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-move",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The server room move is scheduled for **24 October 2026** — not 10 October as originally planned [1].\n\nThe date was changed because the acceptance/inspection of the new air conditioning system is still missing [1].",
+    "reasoning": "Sources: [1] Umzug des Serverraums\n\n- Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026.\n- Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\n- Sam holt bis zum 2. Oktober einen neuen Termin beim Prüfer ein.\n- Wer die Spedition bezahlt, ist noch offen.\n\nAnswer: When does server room move, and why date changed?\n\nCite [1].",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 153,
+     "prompt_tokens": 1012,
+     "total_tokens": 1165,
+     "prompt_tokens_details": {
+      "cached_tokens": 193
+     }
+    },
+    "timings": {
+     "cache_n": 193,
+     "prompt_n": 819,
+     "prompt_ms": 2428.921,
+     "prompt_per_token_ms": 2.9657155067155063,
+     "prompt_per_second": 337.1867590588579,
+     "predicted_n": 153,
+     "predicted_ms": 8542.73,
+     "predicted_per_token_ms": 56.20217105263158,
+     "predicted_per_second": 17.792906951290746
+    },
+    "seconds": 11.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-move",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Der Serverraum zieht am **24. Oktober 2026** um — nicht wie geplant am 10. Oktober [1].\n\nGrund für die Verschiebung: Die **Abnahme der neuen Klimaanlage fehlt noch** [1].",
+    "reasoning": "Sources: [1] Umzug... Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026. Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\n\nAnswer in German presumably. Cite [1].\n\nProvide answer.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 115,
+     "prompt_tokens": 1012,
+     "total_tokens": 1127,
+     "prompt_tokens_details": {
+      "cached_tokens": 495
+     }
+    },
+    "timings": {
+     "cache_n": 495,
+     "prompt_n": 517,
+     "prompt_ms": 1478.392,
+     "prompt_per_token_ms": 2.8595589941972923,
+     "prompt_per_second": 349.7042732915221,
+     "predicted_n": 115,
+     "predicted_ms": 6548.247,
+     "predicted_per_token_ms": 57.440763157894736,
+     "predicted_per_second": 17.40923944988636
+    },
+    "seconds": 8.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  }
+ ],
+ "tools": [
+  {
+   "id": "en-search",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "Searching your notes for the search relaunch latency risk.",
+    "reasoning": "Search notes for search relaunch latency risk.",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"search relaunch latency risk\"}"
+      },
+      "id": "nHRek3wMZZINIzrl3u52tzn19HRiJ4cQ"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 82,
+     "prompt_tokens": 669,
+     "total_tokens": 751,
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    },
+    "timings": {
+     "cache_n": 0,
+     "prompt_n": 669,
+     "prompt_ms": 2253.373,
+     "prompt_per_token_ms": 3.368270553064275,
+     "prompt_per_second": 296.888264836758,
+     "predicted_n": 82,
+     "predicted_ms": 4558.053,
+     "predicted_per_token_ms": 56.27225925925926,
+     "predicted_per_second": 17.77074553542927
+    },
+    "seconds": 6.8
+   }
+  },
+  {
+   "id": "de-search",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "Ich suche in deinen Notizen nach der Regelung zur Rufbereitschaft.",
+    "reasoning": "Search notes for Regelung zur Rufbereitschaft.",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"Rufbereitschaft\"}"
+      },
+      "id": "3tHjL4nVrnPfQxisLWBPCq7oENZZ9GEK"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 88,
+     "prompt_tokens": 673,
+     "total_tokens": 761,
+     "prompt_tokens_details": {
+      "cached_tokens": 651
+     }
+    },
+    "timings": {
+     "cache_n": 651,
+     "prompt_n": 22,
+     "prompt_ms": 446.165,
+     "prompt_per_token_ms": 20.280227272727274,
+     "prompt_per_second": 49.309112099783704,
+     "predicted_n": 88,
+     "predicted_ms": 4884.87,
+     "predicted_per_token_ms": 56.14793103448276,
+     "predicted_per_second": 17.810095253302546
+    },
+    "seconds": 5.3
+   }
+  },
+  {
+   "id": "en-implicit",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "Searching your notes for the server room move decision.",
+    "reasoning": "Search notes.",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"server room move\"}"
+      },
+      "id": "ytMPjLUgKipFjFQAdBp7Hs15EqO3DIiE"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 73,
+     "prompt_tokens": 668,
+     "total_tokens": 741,
+     "prompt_tokens_details": {
+      "cached_tokens": 651
+     }
+    },
+    "timings": {
+     "cache_n": 651,
+     "prompt_n": 17,
+     "prompt_ms": 278.354,
+     "prompt_per_token_ms": 16.37376470588235,
+     "prompt_per_second": 61.07330952671778,
+     "predicted_n": 73,
+     "predicted_ms": 4054.582,
+     "predicted_per_token_ms": 56.31363888888889,
+     "predicted_per_second": 17.757687475552352
+    },
+    "seconds": 4.3
+   }
+  },
+  {
+   "id": "de-implicit",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "Ich suche in deinen Notizen nach dem Beschluss zum Umzug des Serverraums.",
+    "reasoning": "Was haben wir zum Umzug des Serverraums beschlossen?\n\nSearch vault.",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"Umzug Serverraum beschlossen\"}"
+      },
+      "id": "Zj7OOuuswURR5ImChJXEL7dTJg6Japwl"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 95,
+     "prompt_tokens": 670,
+     "total_tokens": 765,
+     "prompt_tokens_details": {
+      "cached_tokens": 651
+     }
+    },
+    "timings": {
+     "cache_n": 651,
+     "prompt_n": 19,
+     "prompt_ms": 284.932,
+     "prompt_per_token_ms": 14.99642105263158,
+     "prompt_per_second": 66.68257689553998,
+     "predicted_n": 95,
+     "predicted_ms": 5349.472,
+     "predicted_per_token_ms": 56.90927659574468,
+     "predicted_per_second": 17.571827649532516
+    },
+    "seconds": 5.6
+   }
+  },
+  {
+   "id": "en-none",
+   "wanted": false,
+   "ok": true,
+   "reply": {
+    "content": "You're welcome — have a good evening too!",
+    "reasoning": "Thanks, that is all. Have a good evening!\n\nWe need respond? Probably user closing. No tool needed? Might be test? Probably just acknowledge.\n\nWe should be friendly.",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 55,
+     "prompt_tokens": 669,
+     "total_tokens": 724,
+     "prompt_tokens_details": {
+      "cached_tokens": 651
+     }
+    },
+    "timings": {
+     "cache_n": 651,
+     "prompt_n": 18,
+     "prompt_ms": 278.624,
+     "prompt_per_token_ms": 15.479111111111113,
+     "prompt_per_second": 64.60319283335247,
+     "predicted_n": 55,
+     "predicted_ms": 3096.291,
+     "predicted_per_token_ms": 57.33872222222222,
+     "predicted_per_second": 17.44022121951716
+    },
+    "seconds": 3.4
+   }
+  },
+  {
+   "id": "de-none",
+   "wanted": false,
+   "ok": true,
+   "reply": {
+    "content": "Gern geschehen! Schönen Abend auch dir – bis zum nächsten Mal!",
+    "reasoning": "Danke, das war alles. Schönen Abend!\n\nWe need respond? Probably user German. No tool needed? Maybe search notes? Probably just farewell.\n\nWe should respond politely in German.\n\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 64,
+     "prompt_tokens": 669,
+     "total_tokens": 733,
+     "prompt_tokens_details": {
+      "cached_tokens": 651
+     }
+    },
+    "timings": {
+     "cache_n": 651,
+     "prompt_n": 18,
+     "prompt_ms": 284.426,
+     "prompt_per_token_ms": 15.801444444444444,
+     "prompt_per_second": 63.28535365965137,
+     "predicted_n": 64,
+     "predicted_ms": 3613.076,
+     "predicted_per_token_ms": 57.3504126984127,
+     "predicted_per_second": 17.436666153715006
+    },
+    "seconds": 3.9
+   }
+  }
+ ]
+}

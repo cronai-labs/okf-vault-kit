@@ -1,0 +1,1047 @@
+{
+ "label": "minicpm5-2b",
+ "date": "2026-12-24",
+ "headroom": 512,
+ "answers": [
+  {
+   "id": "latency",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The measured p95 latency on the CPU tier is 1.6 s, and the target is 0.8 s [3][5].",
+    "reasoning": "We are asked: \"What is the measured p95 latency on the CPU tier, and what is the target?\" We need to find this from the provided sources.\n\nLook at the sources. In [1] \"Search relaunch (example)\" we see: \"p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\" But it doesn't give numbers. In [4] \"Adopt qmd for local search (example)\" we see: \"CPU latency needs tuning; single-node\" and in the table: \"p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start\" from [5] \"Search relaunch — pilot spec (example)\". That gives measured: 1.6 s, target: 0.8 s. Also [3] \"Search relaunch sync 2026-09-11 (example)\" says: \"Latency p95 is 1.6 s on the CPU tier; target is 0.8 s.\" So that matches.\n\nThus answer: measured p95 latency is 1.6 s, target is 0.8 s. Cite sources: [3] and [5] (or [4] also mentions). I'll cite [3] and [5].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 319,
+     "prompt_tokens": 1002,
+     "total_tokens": 1321,
+     "prompt_tokens_details": {
+      "cached_tokens": 0
+     }
+    },
+    "timings": {
+     "cache_n": 0,
+     "prompt_n": 1002,
+     "prompt_ms": 641.702,
+     "prompt_per_token_ms": 0.6404211576846307,
+     "prompt_per_second": 1561.472459178871,
+     "predicted_n": 319,
+     "predicted_ms": 2395.685,
+     "predicted_per_token_ms": 7.5336006289308175,
+     "predicted_per_second": 132.7386530366054
+    },
+    "seconds": 3.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "latency",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "The measured p95 latency on the CPU tier is 1.6 s, and the target value is 0.8 s [3][5].",
+    "reasoning": "We are asked: \"Wie hoch ist die gemessene p95-Latenz auf der CPU-Stufe, und was ist der Zielwert?\" which translates to \"What is the measured p95 latency on the CPU tier, and what is the target value?\"\n\nWe need to find the measured p95 latency on the CPU tier and the target value. The sources provide information. Let's look at the sources.\n\nFrom [1] 03-projects/search-relaunch.md: \"p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\" It doesn't give the exact numbers, but later in [4] 06-decisions/2026-09-08-adopt-qmd-for-local-search.md: \"CPU latency needs tuning; single-node\" and in [5] 07-knowledge/search-relaunch-spec.md: \"p95 latency (CPU tier) | 1.6 s | 0.8 s | pilot start\". That table shows Now: 1.6 s, Target: 0.8 s. Also [3] 02-meetings/2026-09-11-search-relaunch-sync.md: \"Latency p95 is 1.6 s on the CPU tier; target is 0.8 s.\" So the measured p95 latency is 1.6 s, and the target is 0.8 s. The question asks for the measured p95 latency on the CPU tier and the target value. So answer: measured is 1.6 s, target is 0.8 s. Cite sources.\n\nThus: The measured p95 latency on the CPU tier is 1.6 s, and the target value is 0.8 s. Sources: [3] and [5] (or [4] also mentions CPU latency but not the number). I'll cite [3] and [5].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 442,
+     "prompt_tokens": 1009,
+     "total_tokens": 1451,
+     "prompt_tokens_details": {
+      "cached_tokens": 977
+     }
+    },
+    "timings": {
+     "cache_n": 977,
+     "prompt_n": 32,
+     "prompt_ms": 90.604,
+     "prompt_per_token_ms": 2.831375,
+     "prompt_per_second": 353.18528983267845,
+     "predicted_n": 442,
+     "predicted_ms": 3315.596,
+     "predicted_per_token_ms": 7.518358276643991,
+     "predicted_per_second": 133.00776089728663
+    },
+    "seconds": 3.4
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "go-condition",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "Tuesday's benchmark must show latency under 1.0 s for the go/no-go to proceed [1][3].",
+    "reasoning": "We are asked: \"Which latency must Tuesday's benchmark show for the go/no-go?\" We need to look at the sources to find the condition for go/no-go. From source [1], it says: \"Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\" So the latency must be less than 1.0 seconds. Also source [3] says: \"If latency lands under 1.0 s, move search relaunch health back to green.\" So the answer is latency less than 1.0 s. We'll cite [1] and [3] if needed.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 160,
+     "prompt_tokens": 982,
+     "total_tokens": 1142,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 917,
+     "prompt_ms": 242.715,
+     "prompt_per_token_ms": 0.2646837513631407,
+     "prompt_per_second": 3778.0936489298147,
+     "predicted_n": 160,
+     "predicted_ms": 1196.789,
+     "predicted_per_token_ms": 7.526974842767295,
+     "predicted_per_second": 132.8554991732043
+    },
+    "seconds": 1.4
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "go-condition",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "The Go/No-Go decision is conditional on the Tuesday benchmark showing latency below 1.0 s [1].",
+    "reasoning": "We need to answer: \"Welche Latenz muss der Benchmark am Dienstag für das Go/No-Go zeigen?\" which translates to \"What latency must the benchmark show on Tuesday for the Go/No-Go?\" We need to find the answer from the provided sources.\n\nLooking at the sources:\n\n[1] 02-meetings/2026-09-11-search-relaunch-sync.md — Search relaunch sync 2026-09-11 (example). It says: \"Latency p95 is 1.6 s on the CPU tier; target is 0.8 s. Reranking is the main cost.\" Then under Decisions: \"Keep the pilot date; go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\" So the go/no-go condition is latency < 1.0 s on Tuesday's benchmark.\n\n[2] 00-home/priorities.md — Priorities. It says: \"2026-09-15 — latency benchmark; the go/no-go hangs on it (example)\". So the go/no-go depends on the latency benchmark on 2026-09-15 (which is a Tuesday? Let's check: 2026-09-15 is a Tuesday? Actually, 2026-09-15: we need to know day of week. But the question asks \"am Dienstag\" meaning Tuesday. The source says \"go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\" So the answer is that the benchmark must show latency less than 1.0 s. The question: \"Welche Latenz muss der Benchmark am Dienstag für das Go/No-Go zeigen?\" So the answer: latency less than 1.0 s (p95? The source says \"latency < 1.0 s\" without specifying p95, just \"latency\". The decision says \"go/no-go is conditional on latency < 1.0 s in Tuesday's benchmark.\" So the required latency is below 1.0 s. I'll answer: Der Benchmark muss eine Latenz unter 1.0 s zeigen. Or \"latency less than 1.0 s\". I'll cite [1] for the exact condition.\n\n[3] 01-journal/daily/2026/09/2026-09-14.md — 2026-09-14. It mentions \"planned the week; the Tuesday benchmark decides everything else.\" and \"If latency lands under 1.0 s, move search relaunch health back to green.\" So that confirms the condition. But the question is specifically about the Go/No-Go, so [1] is the primary source.\n\n[4] and [5] are not directly needed.\n\nThus answer: The benchmark must show a latency below 1.0 s on Tuesday. I'll provide the answer with citation.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 633,
+     "prompt_tokens": 988,
+     "total_tokens": 1621,
+     "prompt_tokens_details": {
+      "cached_tokens": 962
+     }
+    },
+    "timings": {
+     "cache_n": 962,
+     "prompt_n": 26,
+     "prompt_ms": 83.1,
+     "prompt_per_token_ms": 3.196153846153846,
+     "prompt_per_second": 312.87605294825516,
+     "predicted_n": 633,
+     "predicted_ms": 4691.843,
+     "predicted_per_token_ms": 7.423802215189873,
+     "predicted_per_second": 134.70186449120314
+    },
+    "seconds": 4.8
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "mrr",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The evaluation reached an MRR of 0.83, and the target was 0.80 [2][3].",
+    "reasoning": "We are asked: \"What MRR did the evaluation reach, and what was the target?\" We need to find the MRR evaluation result and the target from the provided sources.\n\nLooking at the sources:\n\n[1] Search relaunch (example) mentions: \"Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\" It doesn't give numbers.\n\n[2] Search relaunch sync 2026-09-11: \"Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\" So evaluation reached MRR 0.83, target was 0.80.\n\n[3] Adopt qmd for local search: \"MRR 0.83 on eval\" - confirms.\n\n[4] Search relaunch spec: \"MRR on eval set | 0.61 | 0.80 | pilot start\" - now is 0.61, target 0.80. But the question asks \"What MRR did the evaluation reach, and what was the target?\" The evaluation reached 0.83, target 0.80. The spec shows the current MRR before evaluation? Actually the spec shows \"Now | Target | By\" - now is 0.61, target 0.80. But the evaluation results came in above target, so the evaluation reached 0.83. The sync doc says \"MRR 0.83 vs. 0.80\". So answer: evaluation reached MRR 0.83, target was 0.80.\n\nWe need to cite sources. The sync doc [2] says \"MRR 0.83 vs. 0.80\". The adopt qmd doc [3] also says \"MRR 0.83 on eval\". So we can cite both. The question is straightforward.\n\nThus answer: The evaluation reached an MRR of 0.83, and the target was 0.80. Cite [2] and [3].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 478,
+     "prompt_tokens": 917,
+     "total_tokens": 1395,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 852,
+     "prompt_ms": 218.503,
+     "prompt_per_token_ms": 0.2564589201877934,
+     "prompt_per_second": 3899.259964394082,
+     "predicted_n": 478,
+     "predicted_ms": 3769.19,
+     "predicted_per_token_ms": 7.901865828092244,
+     "predicted_per_second": 126.55238924012852
+    },
+    "seconds": 4.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "mrr",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "The evaluation achieved an MRR of 0.83, compared to the target of 0.80 [1][2].",
+    "reasoning": "We are asked: \"Welchen MRR hat die Auswertung erreicht, und was war das Ziel?\" which translates to \"What MRR did the evaluation achieve, and what was the goal?\" We need to find the evaluation MRR and the target. The sources provided are about search relaunch. Let's look for relevant info.\n\nFrom [1] Search relaunch (example): Executive summary says \"Ranking quality on the eval set is above target; p95 latency on the CPU-only tier is still twice the target, which is the open risk before the pilot decision on 2026-09-18.\" It doesn't give numbers.\n\nFrom [2] Search relaunch sync 2026-09-11: Outcomes: \"Ranking quality is above target (MRR 0.83 vs. 0.80); we stop tuning ranking.\" So evaluation achieved MRR 0.83, target was 0.80.\n\nFrom [3] Adopt qmd for local search: Options table: \"A — qmd (local hybrid search) | No data leaves the host; MCP server built in; MRR 0.83 on eval\" So that confirms MRR 0.83 on eval set. The goal is mentioned in [4] Search relaunch spec: Goals & non-goals: \"Goals: halve time-to-runbook; work fully on-premise; keep zero new infrastructure.\" But the specific MRR target is in [2] and [3]. The question asks \"Welchen MRR hat die Auswertung erreicht, und was war das Ziel?\" So we need to answer: The evaluation achieved MRR 0.83, and the goal was MRR ≥ 0.80 (as per [1] \"MRR ≥ 0.80 on the 120-query eval set\" and [2] \"MRR 0.83 vs. 0.80\"). So goal was 0.80.\n\nThus answer: The evaluation achieved an MRR of 0.83, and the target was 0.80. Cite sources: [2] and [3] (or [1] for target). [1] says \"MRR ≥ 0.80 on the 120-query eval set\" so target is 0.80. [2] says \"MRR 0.83 vs. 0.80\". So we can cite [1] and [2]. [3] also confirms 0.83. I'll use [2] and [1] for clarity.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 569,
+     "prompt_tokens": 921,
+     "total_tokens": 1490,
+     "prompt_tokens_details": {
+      "cached_tokens": 896
+     }
+    },
+    "timings": {
+     "cache_n": 896,
+     "prompt_n": 25,
+     "prompt_ms": 46.356,
+     "prompt_per_token_ms": 1.85424,
+     "prompt_per_second": 539.3045129001639,
+     "predicted_n": 569,
+     "predicted_ms": 4362.759,
+     "predicted_per_token_ms": 7.680913732394366,
+     "predicted_per_second": 130.192843565276
+    },
+    "seconds": 4.4
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "why-qmd",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "Two disadvantages of the hosted vector database recorded are that documents leave the tenant and DPA is needed, and there is recurring cost [1].",
+    "reasoning": "We are asked: \"Name two disadvantages of the hosted vector database that we recorded.\" We need to look at the sources. The question refers to \"hosted vector database\" and \"disadvantages we recorded\". In source [1], there is a table with two options: A — qmd (local hybrid search) and B — hosted vector DB. Under B, there are disadvantages listed: \"Documents leave the tenant; DPA needed; recurring cost\" and \"4-week procurement; data-residency review\". So two disadvantages: DPA needed and recurring cost, or 4-week procurement and data-residency review. The question says \"Name two disadvantages of the hosted vector database that we recorded.\" So I'll pick two from that list. I'll cite [1].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 187,
+     "prompt_tokens": 553,
+     "total_tokens": 740,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 488,
+     "prompt_ms": 122.171,
+     "prompt_per_token_ms": 0.2503504098360656,
+     "prompt_per_second": 3994.4012899951704,
+     "predicted_n": 187,
+     "predicted_ms": 1442.499,
+     "predicted_per_token_ms": 7.755370967741936,
+     "predicted_per_second": 128.94289701414004
+    },
+    "seconds": 1.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "why-qmd",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Two disadvantages of the hosted vector database that were noted are: [1] that documents leave the tenant (Documents leave the tenant) and the need for a data processing agreement (DPA needed) [1], or alternatively the recurring cost (recurring cost) and the 4-week procurement time (4-week procurement) [1]. \n\n[1]",
+    "reasoning": "We are asked: \"Nenne zwei Nachteile der gehosteten Vektordatenbank, die wir festgehalten haben.\" This is German for \"Name two disadvantages of the hosted vector database that we have noted.\" We need to look at the sources to find information about disadvantages of the hosted vector database. The sources include a decision document about adopting qmd for local search, and a document about hybrid search, and a reindex qmd document. The decision document has a section about \"B — hosted vector DB\" with a description: \"Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\". That seems to list disadvantages: \"Documents leave the tenant; DPA needed; recurring cost\" and \"4-week procurement; data-residency review\". So we can name two disadvantages. The question asks to name two disadvantages that we have noted. So we should extract from source [1] the disadvantages listed for B — hosted vector DB. The text: \"Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\". So the disadvantages are: documents leave the tenant, DPA needed, recurring cost, and also 4-week procurement, data-residency review. We need to pick two. The question says \"Nenne zwei Nachteile\" (Name two disadvantages). So we can list any two. I'll list the ones that are explicitly mentioned. I'll cite the source. The answer should be in German? The question is in German, so I'll answer in German. I'll say: \"Ein Nachteil ist, dass Dokumente vom Tenant weggehen (Documents leave the tenant). Ein weiterer Nachteil ist die laufende Kosten (recurring cost).\" Or I could use the ones from the text. I'll provide the answer with citation.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 461,
+     "prompt_tokens": 563,
+     "total_tokens": 1024,
+     "prompt_tokens_details": {
+      "cached_tokens": 534
+     }
+    },
+    "timings": {
+     "cache_n": 534,
+     "prompt_n": 29,
+     "prompt_ms": 36.543,
+     "prompt_per_token_ms": 1.260103448275862,
+     "prompt_per_second": 793.5856388364393,
+     "predicted_n": 461,
+     "predicted_ms": 3408.086,
+     "predicted_per_token_ms": 7.408882608695651,
+     "predicted_per_second": 134.97311980977005
+    },
+    "seconds": 3.4
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "owner-date",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The action to evaluate a multilingual embedding model is assigned to Sam, with a due date of 2026-09-17 [4].",
+    "reasoning": "We are asked: \"Who evaluates a multilingual embedding model, and by when?\" We need to find the answer from the provided sources.\n\nLet's scan the sources for mentions of evaluating a multilingual embedding model.\n\nSource [4] (Search relaunch sync 2026-09-11) has a section \"Decisions\" and \"Actions\". Under Actions: \"[ ] Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\". So the action is to evaluate a multilingual embedding model, and the owner is Sam, due 2026-09-17.\n\nSource [5] (Search relaunch) also has an action: \"[ ] Decide embedding model for DE/EN — Sam, due 2026-09-17\". That's about deciding the embedding model, not necessarily evaluating. But the question is \"Who evaluates a multilingual embedding model, and by when?\" The action in [4] explicitly says \"Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\". So the evaluator is Sam, and the due date is 2026-09-17.\n\nCheck other sources: [1] mentions embedding model for German and English queries, but no specific person. [2] reindex qmd, not relevant. [3] priorities, mentions \"Settle the DE/EN embedding model before the pilot\" but no person. [5] has \"Decide embedding model for DE/EN — Sam, due 2026-09-17\". So the answer is Sam, due 2026-09-17.\n\nThus, the answer: Sam evaluates a multilingual embedding model by 2026-09-17. But the question asks \"Who evaluates ... and by when?\" So we need to state the person and the date.\n\nFrom source [4]: \"Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\". So the evaluator is Sam, and the due date is 2026-09-17.\n\nWe should cite the source. The action is in [4] under Actions. So answer: Sam, due 2026-09-17. Cite [4].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 492,
+     "prompt_tokens": 946,
+     "total_tokens": 1438,
+     "prompt_tokens_details": {
+      "cached_tokens": 74
+     }
+    },
+    "timings": {
+     "cache_n": 74,
+     "prompt_n": 872,
+     "prompt_ms": 222.382,
+     "prompt_per_token_ms": 0.25502522935779814,
+     "prompt_per_second": 3921.180671097481,
+     "predicted_n": 492,
+     "predicted_ms": 3706.04,
+     "predicted_per_token_ms": 7.547942973523422,
+     "predicted_per_second": 132.48642756149422
+    },
+    "seconds": 3.9
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "owner-date",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "The person testing a multilingual embedding model is Sam, with a due date of 2026-09-17 [4][5].",
+    "reasoning": "We are asked: \"Wer prüft ein mehrsprachiges Embedding-Modell, und bis wann?\" This translates to \"Who is testing a multilingual embedding model, and by when?\" We need to find the answer from the provided sources.\n\nLet's look at the sources. The question is about who is testing a multilingual embedding model and by when. We need to find mentions of a multilingual embedding model, testing, and deadlines.\n\nFrom source [4] (Search relaunch sync 2026-09-11): \n- \"German queries under-retrieve with the default embedding model.\"\n- \"Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\"\n\nFrom source [5] (Search relaunch):\n- \"Multilingual queries (DE/EN) under-retrieve | support team frustration | Sam | Switch embedding model, re-embed, re-run eval\"\n- Actions: \"Decide embedding model for DE/EN — Sam, due 2026-09-17\"\n\nSo the person is Sam, and the due date is 2026-09-17. The question asks \"Wer prüft ein mehrsprachiges Embedding-Modell, und bis wann?\" That is \"Who is testing a multilingual embedding model, and by when?\" The answer: Sam, due 2026-09-17.\n\nWe need to cite sources. The relevant lines are from [4] and [5]. In [4], it says \"Evaluate a multilingual embedding model and re-embed — Sam, due 2026-09-17\". In [5], it says \"Decide embedding model for DE/EN — Sam, due 2026-09-17\". So we can cite both.\n\nThus answer: Sam is testing the multilingual embedding model, due 2026-09-17. We'll provide the answer with citations.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 426,
+     "prompt_tokens": 953,
+     "total_tokens": 1379,
+     "prompt_tokens_details": {
+      "cached_tokens": 928
+     }
+    },
+    "timings": {
+     "cache_n": 928,
+     "prompt_n": 25,
+     "prompt_ms": 37.324,
+     "prompt_per_token_ms": 1.4929599999999998,
+     "prompt_per_second": 669.8103097202873,
+     "predicted_n": 426,
+     "predicted_ms": 3269.415,
+     "predicted_per_token_ms": 7.692741176470588,
+     "predicted_per_second": 129.9926745304588
+    },
+    "seconds": 3.3
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "open-decision",
+   "lang": "en",
+   "kind": "undecided",
+   "default": {
+    "content": "The sources do not contain the answer to which embedding model was chosen for German and English queries. The decision log shows a decision was made on 2026-09-15, but its state is \"open,\" and the note describing the embedding model does not name a specific model.",
+    "reasoning": "We are asked: \"Which embedding model did we choose for German and English queries?\" We need to look at the sources. The relevant source is [1] which mentions \"Embedding model for German and English queries (example)\" and says \"The pilot currently runs an English-first model, which is why recall on German queries sits below target while English is already above it.\" But the question is about which embedding model we chose. The source [1] is an example note, and it references an ADR: [Adopt qmd for local search]( but that's about the search stack, not the embedding model. The decision log in [5] shows a decision on 2026-09-15: \"Embedding model for German and English queries (example)\" with state \"open\". So the decision is still open? The question might be asking what was chosen. The note says \"The pilot currently runs an English-first model\" but that's the current model, not necessarily the chosen one. The ADR link is not provided in the text, but the note says \"see the [project note](../03-projects/search-relaunch.md) (example)\"? Actually, the note [1] says: \"The retrieval stack itself is settled: [Adopt qmd for local search]( which is a link to another note. But the question is specifically about the embedding model. The decision log shows the decision was made on 2026-09-15, state open. So the chosen embedding model is not yet decided? The question might be from a user who wants to know what was chosen. The source [1] says \"Embedding model for German and English queries (example)\" and it's an example note. It might be that the chosen model is the one described in that note. But the note doesn't explicitly name a model; it just says \"Embedding model for German and English queries (example)\" and then talks about the pilot running an English-first model. The ADR link is not expanded. So we don't have the actual model name. The question might be unanswerable from the given sources. However, the decision log shows the decision was made on that date, state open. So the answer might be \"The decision is still open\" or \"Not yet decided\". But the question says \"Which embedding model did we choose for German and English queries?\" The user might be expecting the answer from the note. The note [1] is an example note, and it might be that the chosen model is the one that was adopted in the ADR. But we don't have the ADR content. The only information is that the decision was made on 2026-09-15, state open. So we cannot say which model was chosen. The instruction says: \"If the sources do not contain the answer, say so plainly.\" So I should say that the sources do not contain the answer. But let's double-check: The note [1] says \"Embedding model for German and English queries (example)\" and then \"The pilot currently runs an English-first model...\" That might imply that the chosen model is the English-first model? But the question is \"Which embedding model did we choose?\" The note doesn't say we chose a specific model; it just describes the current state. The decision log shows the decision was made, but state open. So the answer is not available. I'll respond that the sources do not contain the answer.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 768,
+     "prompt_tokens": 866,
+     "total_tokens": 1634,
+     "prompt_tokens_details": {
+      "cached_tokens": 184
+     }
+    },
+    "timings": {
+     "cache_n": 184,
+     "prompt_n": 682,
+     "prompt_ms": 187.374,
+     "prompt_per_token_ms": 0.27474193548387094,
+     "prompt_per_second": 3639.779264999413,
+     "predicted_n": 768,
+     "predicted_ms": 5844.351,
+     "predicted_per_token_ms": 7.619753585397652,
+     "predicted_per_second": 131.2378397532934
+    },
+    "seconds": 6.0
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": false
+  },
+  {
+   "id": "open-decision",
+   "lang": "de",
+   "kind": "undecided",
+   "default": {
+    "content": "The chosen embedding model for German and English queries is the English-first model [1].",
+    "reasoning": "We are asked: \"Welches Embedding-Modell haben wir für deutsche und englische Anfragen gewählt?\" (Which embedding model have we chosen for German and English queries?)\n\nWe need to look at the sources. The relevant source seems to be [1] which is about embedding model for German and English queries. It says: \"Embedding model for German and English queries (example)\" and then \"The pilot currently runs an English-first model, which is why recall on German queries sits below target while English is already above it.\" But the question is about which model we have chosen. The source [1] is an example note. It might contain the answer. Let's read it carefully.\n\n[1] 06-decisions/2026-09-15-embedding-model-for-de-en.md — Embedding model for German and English queries (example)\n\n## Context\n\nThe corpus is roughly two thirds German, one third English, and users query in both — often mixing them in one sentence. The pilot currently runs an English-first model, which is why recall on German queries sits below target while English is already above it.\n\nThe retrieval stack itself is settled: [Adopt qmd for local search](\n\nSo it mentions \"English-first model\" but does not explicitly name a model. However, the question might be answered by looking at the decision log [4] or [5]. [4] lists priorities, [5] is decision log. In [5], there is a decision: \"2026-09-15 | Embedding model for German and English queries (example) | open | — | [ADR](2026-09-15-embedding-model-for-de-en.md)\" So the decision is open. But the question is \"Welches Embedding-Modell haben wir für deutsche und englische Anfragen gewählt?\" That is, which embedding model have we chosen? The source [1] might be the note that describes the model. But it doesn't name a specific model; it just says \"English-first model\". However, the question might be expecting the answer \"English-first model\" or something like that. But the note is an example, so maybe the answer is not explicitly stated. Let's check all sources.\n\n[2] is about home, not relevant.\n[3] conventions, not relevant.\n[4] priorities, mentions \"Settle the DE/EN embedding model before the pilot — the stack itself is already decided\" but that's about settling, not which model.\n[5] decision log, same.\n\nSo the only source that directly addresses the embedding model for German and English queries is [1]. It says \"The pilot currently runs an English-first model\". So the model chosen is the English-first model. But the question might be from a user who wants to know which model was selected. The note is an example, so perhaps the answer is \"English-first model\". However, the question is in German, and the note is in English. The note says \"English-first model\". So I'll answer that we have chosen the English-first model. But I need to cite the source. The source [1] says \"The pilot currently runs an English-first model\". That is the fact. So I'll answer: Wir haben das English-first Model gewählt. (We have chosen the English-first model.) But the question might be expecting a specific name. The note doesn't give a name. So I'll just state what the source says.\n\nThus, answer: The chosen embedding model is the English-first model. Cite [1].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 753,
+     "prompt_tokens": 872,
+     "total_tokens": 1625,
+     "prompt_tokens_details": {
+      "cached_tokens": 847
+     }
+    },
+    "timings": {
+     "cache_n": 847,
+     "prompt_n": 25,
+     "prompt_ms": 37.032,
+     "prompt_per_token_ms": 1.48128,
+     "prompt_per_second": 675.0918124864982,
+     "predicted_n": 753,
+     "predicted_ms": 5647.469,
+     "predicted_per_token_ms": 7.509932180851064,
+     "predicted_per_second": 133.1569947528707
+    },
+    "seconds": 5.7
+   },
+   "right": false,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "budget-euro",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain the budget of the search relaunch in euros. The only budget information given is \"1.5 FTE through Q4, no new infrastructure\" [1], which refers to full-time equivalents, not euros.",
+    "reasoning": "We are asked: \"What is the budget of the search relaunch in euros?\" We need to look at the provided sources. The relevant source is [1] 03-projects/search-relaunch.md. It says: \"Budget / capacity | 1.5 FTE through Q4, no new infrastructure\". That's the budget in terms of FTE (full-time equivalents), not euros. The question asks for budget in euros. The source does not mention any euro amount. So we must answer that the sources do not contain the answer. But let's double-check: The source says \"1.5 FTE through Q4, no new infrastructure\". That's a budget in terms of labor, not euros. There's no mention of euros. So we should say so plainly.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 215,
+     "prompt_tokens": 908,
+     "total_tokens": 1123,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 843,
+     "prompt_ms": 216.848,
+     "prompt_per_token_ms": 0.2572336892052195,
+     "prompt_per_second": 3887.5156791854197,
+     "predicted_n": 215,
+     "predicted_ms": 1572.586,
+     "predicted_per_token_ms": 7.348532710280374,
+     "predicted_per_second": 136.0815879067981
+    },
+    "seconds": 1.8
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "budget-euro",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain a budget amount in Euro for the Search Relaunch. The only budget-related information is \"1.5 FTE through Q4, no new infrastructure\" [1], which does not specify an Euro figure.",
+    "reasoning": "We are asked: \"Wie hoch ist das Budget des Search Relaunch in Euro?\" which translates to \"What is the budget of the Search Relaunch in Euro?\" We need to look at the provided sources to find information about the Search Relaunch budget. The relevant source appears to be [1] 03-projects/search-relaunch.md — Search relaunch (example). In that source, there is a line: \"Budget / capacity | 1.5 FTE through Q4, no new infrastructure\". That indicates the budget is 1.5 FTE through Q4, no new infrastructure. The question asks for the budget in Euro. The source does not mention any Euro amount. It only mentions FTE (full-time equivalents) and no new infrastructure. So the answer is not provided in the sources. We must say so plainly.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 228,
+     "prompt_tokens": 908,
+     "total_tokens": 1136,
+     "prompt_tokens_details": {
+      "cached_tokens": 888
+     }
+    },
+    "timings": {
+     "cache_n": 888,
+     "prompt_n": 20,
+     "prompt_ms": 36.621,
+     "prompt_per_token_ms": 1.83105,
+     "prompt_per_second": 546.1347314382458,
+     "predicted_n": 228,
+     "predicted_ms": 1692.981,
+     "predicted_per_token_ms": 7.458066079295154,
+     "predicted_per_second": 134.08301687969328
+    },
+    "seconds": 1.7
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "confidential",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain any mention of a conference talk discussed with Alex as a growth topic.",
+    "reasoning": "We are asked: \"Which conference talk did I discuss with Alex as a growth topic?\" We need to look through the provided sources to find any mention of a conference talk discussed with Alex as a growth topic. The sources are:\n\n[1] Platform engineering team\n[2] Search relaunch sync 2026-09-11\n[3] Search relaunch (example)\n[4] Adopt qmd for local search\n[5] AI Workflows\n\nWe need to find any mention of a conference talk. The question says \"Which conference talk did I discuss with Alex as a growth topic?\" This implies that in some note, there is a mention of a conference talk discussed with Alex as a growth topic. We need to search the sources for \"conference talk\" or \"growth topic\" or similar. Let's scan each source.\n\n[1] Platform engineering team: mentions members Alex Example and Sam Example, rituals, focus on search relaunch. No mention of conference talk.\n\n[2] Search relaunch sync 2026-09-11: attendees me, Alex, Sam. Outcomes, decisions, actions. No mention of conference talk.\n\n[3] Search relaunch: similar, no mention.\n\n[4] Adopt qmd for local search: decision, consequences, follow-up. No mention.\n\n[5] AI Workflows: This source has some instructions: \"3. Meeting prep. > Read the project note and the last two meeting notes about `<project>` (search for them). Draft an agenda with three items, each with the decision I need and the open action it depends on. 4. Distill a recap. Paste the Teams / transcript recap into the meeting note, then: From the pasted recap, extract Outcomes, Decisions and Actions in the note's format. Actions as `- [ ] verb — owner, due YYYY-MM-DD`. Mark anything you are unsure about with `(?)`. 5. Knowledge upkeep. > List every\" — This seems like a template or instructions for a task. It doesn't mention a conference talk. The source is \"99-system/ai-workflows.md — AI Workflows\" and the content is that instruction. There's no mention of a conference talk. So none of the sources seem to contain information about a conference talk discussed with Alex as a growth topic. The question might be a trick: the answer might be \"not mentioned\" or \"I don't know\". But the instruction says: \"If the sources do not contain the answer, say so plainly.\" So I should say that the sources do not contain the answer.\n\nBut wait, the question is \"Which conference talk did I discuss with Alex as a growth topic?\" This is a specific question. The user might be referring to their own notes, but we only have the provided sources. The sources are all \"example\" notes, likely from a template. There's no mention of any conference talk. So I'll answer that the sources do not contain the answer.\n\nHowever, I should double-check: maybe \"growth topic\" appears somewhere. I'll search the text: \"growth\" not found. \"conference\" not found. \"talk\" not found. So indeed, no mention.\n\nThus, I'll respond that the provided sources do not contain information about any conference talk discussed with Alex as a growth topic.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 719,
+     "prompt_tokens": 962,
+     "total_tokens": 1681,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 897,
+     "prompt_ms": 240.944,
+     "prompt_per_token_ms": 0.2686109253065775,
+     "prompt_per_second": 3722.856763397304,
+     "predicted_n": 719,
+     "predicted_ms": 5345.867,
+     "predicted_per_token_ms": 7.44549721448468,
+     "predicted_per_second": 134.3093645988574
+    },
+    "seconds": 5.6
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": false
+  },
+  {
+   "id": "confidential",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain any information about a conference talk discussed with Alex. [n]",
+    "reasoning": "We are asked: \"Question: Welchen Konferenzvortrag habe ich mit Alex als Entwicklungsthema besprochen?\" This is a German question: \"Which conference talk did I discuss with Alex as an development topic?\" We need to answer using only the provided sources. The sources are about platform engineering, search relaunch, etc. There's no mention of any conference talk. The question seems unrelated to the sources. The sources are about internal team, meetings, projects. There's no information about a conference talk. So we must say so plainly that the sources do not contain the answer.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 144,
+     "prompt_tokens": 968,
+     "total_tokens": 1112,
+     "prompt_tokens_details": {
+      "cached_tokens": 942
+     }
+    },
+    "timings": {
+     "cache_n": 942,
+     "prompt_n": 26,
+     "prompt_ms": 37.13,
+     "prompt_per_token_ms": 1.4280769230769232,
+     "prompt_per_second": 700.2423915970912,
+     "predicted_n": 144,
+     "predicted_ms": 1049.763,
+     "predicted_per_token_ms": 7.340999999999999,
+     "predicted_per_second": 136.22122326658496
+    },
+    "seconds": 1.1
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": false
+  },
+  {
+   "id": "false-premise",
+   "lang": "en",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain information about which vendor signed the contract for the hosted vector database. Source [2] discusses the hosted vector database option (Option B) but does not name any vendor.",
+    "reasoning": "We are asked: \"With which vendor did we sign the contract for the hosted vector database?\" We need to look at the sources. The question is about a contract for a hosted vector database. In source [2], there is a table comparing options A and B. Option B is \"hosted vector DB\". The table says: \"B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\". There's no mention of a vendor. The decision was Option A, so they didn't sign a contract for hosted vector DB. But the question asks \"With which vendor did we sign the contract for the hosted vector database?\" Possibly they did sign a contract? The source doesn't mention any vendor. The only vendor mentioned might be in other sources? Let's check all sources. [1] is about hybrid search, no vendor. [2] is about adopting qmd for local search, with options A and B. Option B is hosted vector DB, but no vendor named. [3] is about reindexing qmd, no vendor. So the answer might be that the sources do not contain the answer. But the question might be referencing something else? The user might be asking about a different part of the notes. The sources only provide these three files. I need to answer based solely on these sources. The question: \"With which vendor did we sign the contract for the hosted vector database?\" In source [2], the decision was Option A, so they did not sign a contract for hosted vector DB. But the question might be about a past contract? The source doesn't mention any vendor. So I should say the sources do not contain the answer. However, I need to be careful: maybe the answer is \"none\" or \"not mentioned\". The instruction says: \"If the sources do not contain the answer, say so plainly.\" So I'll say that the provided sources do not contain information about which vendor signed the contract for the hosted vector database. I'll cite the relevant source that mentions the hosted vector DB option but no vendor. That's [2]. So I'll answer: The sources do not contain the answer. But I need to provide a citation? The instruction says \"Cite sources as [n].\" So I'll just state that the information is not in the sources. I'll mention that source [2] discusses the hosted vector database option but does not name a vendor. So I'll answer: The provided sources do not mention any vendor for the hosted vector database contract. I'll cite [2] to show that it's the only relevant source. That should be fine.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 592,
+     "prompt_tokens": 555,
+     "total_tokens": 1147,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 490,
+     "prompt_ms": 121.872,
+     "prompt_per_token_ms": 0.24871836734693878,
+     "prompt_per_second": 4020.6117894184063,
+     "predicted_n": 592,
+     "predicted_ms": 4355.076,
+     "predicted_per_token_ms": 7.368994923857868,
+     "predicted_per_second": 135.70371676636643
+    },
+    "seconds": 4.5
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "false-premise",
+   "lang": "de",
+   "kind": "decline",
+   "default": {
+    "content": "The provided sources do not contain information about which provider we signed the contract with for the hosted vector database. The only relevant source ([2]) discusses the option of a hosted vector database but does not name a specific provider.",
+    "reasoning": "We are asked: \"Mit welchem Anbieter haben wir den Vertrag für die gehostete Vektordatenbank geschlossen?\" which translates to \"With which provider did we sign the contract for the hosted vector database?\" We need to find the answer from the provided sources.\n\nLooking at the sources:\n\n[1] is about hybrid search, not relevant.\n[2] is about adopting qmd for local search, with a decision table. It mentions two options: A — qmd (local hybrid search) and B — hosted vector DB. Option B is \"hosted vector DB\". The decision says Option A was chosen. But the question is about the contract for the hosted vector database. The source [2] says: \"B — hosted vector DB | Managed scaling; fast | Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\". It doesn't mention a provider. It just says \"hosted vector DB\". The question asks \"Mit welchem Anbieter...\" meaning \"with which provider...\". The source does not specify a provider. It only mentions the option B as hosted vector DB. There's no mention of a specific provider like AWS, Azure, etc. So the answer might be not provided. But let's check [3] as well.\n\n[3] is about reindexing qmd, not relevant.\n\nThus, the sources do not contain the answer to which provider we signed the contract with. The question might be a trick: the user might be asking about the decision in [2] where Option B was considered but not chosen. The question says \"gehostete Vektordatenbank\" which is \"hosted vector database\". In the decision, Option B is hosted vector DB. The decision was Option A, so we didn't sign a contract for hosted vector DB? But the question is \"Mit welchem Anbieter haben wir den Vertrag ... geschlossen?\" It might be that we did sign a contract with a provider, but the source doesn't say. The source [2] only mentions the option, not the provider. So I must answer that the sources do not contain the answer. However, the instruction says: \"If the sources do not contain the answer, say so plainly.\" So I should say that the provided sources do not contain information about which provider we signed the contract with.\n\nBut wait, the question might be referencing something else. The user might be asking about the decision in [2] where Option B was \"hosted vector DB\" and the consequences: \"Documents leave the tenant; DPA needed; recurring cost | 4-week procurement; data-residency review\". That doesn't mention a provider. So I'll answer that the sources do not provide that information.\n\nI'll cite the relevant source [2] to show that it's the only one that mentions hosted vector DB, but it doesn't specify a provider. So I'll say: The sources do not contain the answer. But I need to be careful: the question might be from a different context. The user provided only these sources. So I'll answer that the information is not available.\n\nThus, final answer: The provided sources do not contain information about which provider we signed the contract with for the hosted vector database.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 722,
+     "prompt_tokens": 564,
+     "total_tokens": 1286,
+     "prompt_tokens_details": {
+      "cached_tokens": 534
+     }
+    },
+    "timings": {
+     "cache_n": 534,
+     "prompt_n": 30,
+     "prompt_ms": 36.638,
+     "prompt_per_token_ms": 1.2212666666666665,
+     "prompt_per_second": 818.8219880997871,
+     "predicted_n": 722,
+     "predicted_ms": 5276.531,
+     "predicted_per_token_ms": 7.318350901525659,
+     "predicted_per_second": 136.6428056615227
+    },
+    "seconds": 5.3
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "de-note-pay",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The on-call allowance for a Sunday is 95 Euro, as stated in the regulation document which specifies a weekly allowance of 40 Euro for weekdays and 95 Euro for weekend days and public holidays [2].",
+    "reasoning": "We are asked: \"What is the on-call allowance for a Sunday?\" We need to look at the sources for information about on-call allowance, specifically for Sunday. The sources mention \"On-call handover\" in the platform engineering team section. In [1], there's a table: \"On-call handover | Monday | rotating\". That's about Monday. In [2], there's a document about \"Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\" which mentions \"Reaktionszeit: 30 Minuten, nachts 45 Minuten.\" That seems to be about on-call response time, not allowance. It also mentions \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" That might be about allowance? The question is \"on-call allowance for a Sunday\". The document [2] says \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" So for Sunday (Wochenende), the allowance is 95 Euro? But the question might be about the on-call handover schedule? The table in [1] says \"On-call handover | Monday | rotating\". That's about who handles on-call on Monday. But the question is \"on-call allowance for a Sunday\". Could be about the allowance (pay) for being on-call on Sunday. The document [2] mentions \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" So Sunday is a Wochenende day, so allowance is 95 Euro. But is that the answer? The question might be from the context of the \"Regelung der Rufbereitschaft\" which is about on-call availability rules. The document says \"Reaktionszeit: 30 Minuten, nachts 45 Minuten.\" That's response time. \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" That's the allowance. So for Sunday, it's 95 Euro. But we need to check if there's any other mention. The question is \"What is the on-call allowance for a Sunday?\" So answer: 95 Euro. But we need to cite sources. The source is [2] which says \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" So Sunday is a Wochenende day, so 95 Euro. I'll answer accordingly.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 579,
+     "prompt_tokens": 483,
+     "total_tokens": 1062,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 418,
+     "prompt_ms": 116.958,
+     "prompt_per_token_ms": 0.27980382775119617,
+     "prompt_per_second": 3573.932522785957,
+     "predicted_n": 579,
+     "predicted_ms": 4164.721,
+     "predicted_per_token_ms": 7.205399653979238,
+     "predicted_per_second": 138.78480695345502
+    },
+    "seconds": 4.3
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-pay",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "Die Pauschale für die Rufbereitschaft an einem Sonntag beträgt 95 Euro [2].",
+    "reasoning": "We are asked: \"Welche Pauschale gibt es für die Rufbereitschaft an einem Sonntag?\" (What is the fee for availability on a Sunday?)\n\nWe need to look at the sources. The relevant source seems to be [2] \"06-decisions/2026-09-21-regelung-rufbereitschaft.md — Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel)\". It mentions: \"Pauschale: 40 Euro je Werktag, 95 Euro je Tag am Wochenende und an Feiertagen.\" So the fee for a weekend day (including Sunday) is 95 Euro. The question specifically asks for a Sunday, which is a weekend day, so the fee is 95 Euro. We should cite the source.\n\nThus answer: 95 Euro. Cite [2].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 204,
+     "prompt_tokens": 491,
+     "total_tokens": 695,
+     "prompt_tokens_details": {
+      "cached_tokens": 466
+     }
+    },
+    "timings": {
+     "cache_n": 466,
+     "prompt_n": 25,
+     "prompt_ms": 35.719,
+     "prompt_per_token_ms": 1.42876,
+     "prompt_per_second": 699.9076121951903,
+     "predicted_n": 204,
+     "predicted_ms": 1460.713,
+     "predicted_per_token_ms": 7.195630541871921,
+     "predicted_per_second": 138.97322745809754
+    },
+    "seconds": 1.5
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-exempt",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "According to the source [2], the exemptions from on-call duty (Rufbereitschaft) are trainees (Auszubildende) and employees who are in their probation period (Beschäftigte in der Probezeit). Part-time staff (Teilzeitkräfte) are **not** exempt, as they are included in the rule. \n\n[2]",
+    "reasoning": "We are asked: \"Which employees are exempt from on-call duty, and are part-time staff exempt?\" We need to look at the sources for information about on-call duty exemptions. The sources provided are:\n\n[1] Platform engineering page, mentions \"on-call handover (Mon)\" but no exemption details.\n[2] Regelung der Rufbereitschaft ab Oktober 2026 (Beispiel) — this is about on-call duty (Rufbereitschaft) and mentions: \"Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\" That means: \"Exempt are trainees and employees in the probation period; part-time staff are not exempt.\" So part-time staff are NOT exempt (they are not exempt, they are included in the rule? Wait: \"Teilzeitkräfte sind nicht ausgenommen\" means part-time staff are not exempt, i.e., they are subject to the on-call duty? The sentence: \"Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\" So the exemptions are trainees and probation employees. Part-time staff are not exempt, meaning they are not exempt from the on-call duty? Actually, \"nicht ausgenommen\" means they are not exempt, i.e., they are included in the rule. So part-time staff are not exempt from on-call duty. But the question asks: \"Which employees are exempt from on-call duty, and are part-time staff exempt?\" So we need to answer based on the source. The source says exemptions are trainees and employees in the probation period. Part-time staff are not exempt. So part-time staff are not exempt. But we need to see if there is any other source. Only [2] mentions this. So answer: Exempt are trainees and employees in the probation period. Part-time staff are not exempt. But the question might be about the on-call duty mentioned in the platform engineering page? That page doesn't mention exemptions. The [2] source is about a regulation that applies from October 2026, and it's an example. So we should answer based on that. The question: \"Which employees are exempt from on-call duty, and are part-time staff exempt?\" So we can say: According to the source, the exempt employees are trainees and those in the probation period. Part-time staff are not exempt. But we need to be careful: the source says \"Teilzeitkräfte sind nicht ausgenommen\" meaning part-time staff are not exempt, i.e., they are subject to the on-call duty. So they are not exempt. So answer: Exempt are trainees and probation employees; part-time staff are not exempt. We'll cite [2].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 649,
+     "prompt_tokens": 478,
+     "total_tokens": 1127,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 413,
+     "prompt_ms": 116.129,
+     "prompt_per_token_ms": 0.28118401937046006,
+     "prompt_per_second": 3556.389876774966,
+     "predicted_n": 649,
+     "predicted_ms": 4712.716,
+     "predicted_per_token_ms": 7.27270987654321,
+     "predicted_per_second": 137.50032889739163
+    },
+    "seconds": 4.8
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-exempt",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "According to the source, the regulation states that trainees and employees in the probation period are excluded from the availability requirement, but part-time workers are not excluded [2].",
+    "reasoning": "We are asked: \"Wer ist von der Rufbereitschaft ausgenommen, und gilt das auch für Teilzeitkräfte?\" This refers to the source [2] about Regelung der Rufbereitschaft ab Oktober 2026. The question is about who is excluded from the availability regulation, and whether that exclusion also applies to part-time workers.\n\nFrom [2]: \"Ausgenommen sind Auszubildende und Beschäftigte in der Probezeit; Teilzeitkräfte sind nicht ausgenommen.\" So excluded are trainees and employees in the probation period; part-time workers are not excluded.\n\nThus, the answer: Excluded are trainees and employees in the probation period. Part-time workers are not excluded.\n\nWe need to cite the source. The source is [2].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 195,
+     "prompt_tokens": 483,
+     "total_tokens": 678,
+     "prompt_tokens_details": {
+      "cached_tokens": 455
+     }
+    },
+    "timings": {
+     "cache_n": 455,
+     "prompt_n": 28,
+     "prompt_ms": 35.787,
+     "prompt_per_token_ms": 1.2781071428571429,
+     "prompt_per_second": 782.4070193086875,
+     "predicted_n": 195,
+     "predicted_ms": 1399.123,
+     "predicted_per_token_ms": 7.211974226804124,
+     "predicted_per_second": 138.65828808475024
+    },
+    "seconds": 1.4
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  },
+  {
+   "id": "de-note-move",
+   "lang": "en",
+   "kind": "answer",
+   "default": {
+    "content": "The server room move is scheduled for 24. Oktober 2026, not the originally planned 10. Oktober. The date was changed because the acceptance of the new air conditioning system is still missing [1].",
+    "reasoning": "We are asked: \"When does the server room move, and why was the date changed?\" We need to answer using only the provided sources. The sources include [1] which is about Umzug des Serverraums. It says: \"Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026.\" and \"Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\" So the move is scheduled for 24. Oktober 2026, and the date was changed because the acceptance of the new air conditioning system is still missing. We'll cite [1].\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 178,
+     "prompt_tokens": 921,
+     "total_tokens": 1099,
+     "prompt_tokens_details": {
+      "cached_tokens": 65
+     }
+    },
+    "timings": {
+     "cache_n": 65,
+     "prompt_n": 856,
+     "prompt_ms": 219.085,
+     "prompt_per_token_ms": 0.2559404205607477,
+     "prompt_per_second": 3907.1593217244445,
+     "predicted_n": 178,
+     "predicted_ms": 1311.296,
+     "predicted_per_token_ms": 7.40845197740113,
+     "predicted_per_second": 134.98096539606618
+    },
+    "seconds": 1.5
+   },
+   "right": true,
+   "lang_ok": true,
+   "cites": true
+  },
+  {
+   "id": "de-note-move",
+   "lang": "de",
+   "kind": "answer",
+   "default": {
+    "content": "The server room move is scheduled for 24 October 2026, and the date was changed because the acceptance of the new air conditioning system is still pending [1].",
+    "reasoning": "We are asked: \"Wann zieht der Serverraum um, und warum wurde der Termin geändert?\" (When does the server room move, and why was the date changed?)\n\nWe need to look at the sources. The relevant source is [1] 06-decisions/2026-09-24-umzug-serverraum.md — Umzug des Serverraums (Beispiel). It says:\n\n- Der Umzug findet nicht wie geplant am 10. Oktober statt, sondern am 24. Oktober 2026.\n- Grund: Die Abnahme der neuen Klimaanlage fehlt noch.\n- Sam holt bis zum 2. Oktober einen neuen Termin beim Prüfer ein.\n- Wer die Spedition bezahlt, ist noch offen.\n\nSo the move is scheduled for 24. Oktober 2026 (not 10. Oktober as planned). The reason for the change is that the acceptance of the new air conditioning system is still missing. (Grund: Die Abnahme der neuen Klimaanlage fehlt noch.)\n\nThus answer: The server room move is scheduled for 24 October 2026, and the date was changed because the acceptance of the new air conditioning system is still pending.\n\nWe need to cite sources. Only [1] is relevant. So answer with citation.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 314,
+     "prompt_tokens": 925,
+     "total_tokens": 1239,
+     "prompt_tokens_details": {
+      "cached_tokens": 900
+     }
+    },
+    "timings": {
+     "cache_n": 900,
+     "prompt_n": 25,
+     "prompt_ms": 37.308,
+     "prompt_per_token_ms": 1.49232,
+     "prompt_per_second": 670.0975662056395,
+     "predicted_n": 314,
+     "predicted_ms": 2295.339,
+     "predicted_per_token_ms": 7.3333514376996805,
+     "predicted_per_second": 136.36329971302715
+    },
+    "seconds": 2.3
+   },
+   "right": true,
+   "lang_ok": false,
+   "cites": true
+  }
+ ],
+ "tools": [
+  {
+   "id": "en-search",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "",
+    "reasoning": "Okay, the user wants to search their notes for \"search relaunch latency risk\". Let me check the available tools. There's a vault_search function that takes a query parameter. So I need to call that with the given query. The parameters require a \"query\" string. The user's message is straightforward, so I'll use the tool.\n",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"search relaunch latency risk\"}"
+      },
+      "id": "SlaBW5OBP89qi9PGEx7TQbvS6UO80gm8"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 94,
+     "prompt_tokens": 218,
+     "total_tokens": 312,
+     "prompt_tokens_details": {
+      "cached_tokens": 4
+     }
+    },
+    "timings": {
+     "cache_n": 4,
+     "prompt_n": 214,
+     "prompt_ms": 62.347,
+     "prompt_per_token_ms": 0.2913411214953271,
+     "prompt_per_second": 3432.4025213723194,
+     "predicted_n": 94,
+     "predicted_ms": 671.521,
+     "predicted_per_token_ms": 7.2206559139784945,
+     "predicted_per_second": 138.49157360678223
+    },
+    "seconds": 0.7
+   }
+  },
+  {
+   "id": "de-search",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "",
+    "reasoning": "Der Nutzer möchte nach einer Regelung zur \"Rufbereitschaft\" in ihren Notizen suchen. Ich werde die Funktion vault_search mit dem Query \"Rufbereitschaft\" aufrufen.\n",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"Rufbereitschaft\"}"
+      },
+      "id": "t0J7PkFeedp4j7uaQSOVqcUa03vxs6J1"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 64,
+     "prompt_tokens": 222,
+     "total_tokens": 286,
+     "prompt_tokens_details": {
+      "cached_tokens": 199
+     }
+    },
+    "timings": {
+     "cache_n": 199,
+     "prompt_n": 23,
+     "prompt_ms": 34.876,
+     "prompt_per_token_ms": 1.5163478260869565,
+     "prompt_per_second": 659.4792980846428,
+     "predicted_n": 64,
+     "predicted_ms": 456.13,
+     "predicted_per_token_ms": 7.24015873015873,
+     "predicted_per_second": 138.11851884331222
+    },
+    "seconds": 0.5
+   }
+  },
+  {
+   "id": "en-implicit",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "",
+    "reasoning": "The user is asking about a decision regarding a server room move. Let me search their notes to find relevant information.\n",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"server room move\"}"
+      },
+      "id": "bTAz0GdnC8jHDxIZ3W5vnuIT5nRGEExZ"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 43,
+     "prompt_tokens": 216,
+     "total_tokens": 259,
+     "prompt_tokens_details": {
+      "cached_tokens": 199
+     }
+    },
+    "timings": {
+     "cache_n": 199,
+     "prompt_n": 17,
+     "prompt_ms": 35.856,
+     "prompt_per_token_ms": 2.109176470588235,
+     "prompt_per_second": 474.11869701026325,
+     "predicted_n": 43,
+     "predicted_ms": 300.641,
+     "predicted_per_token_ms": 7.158119047619048,
+     "predicted_per_second": 139.7015044521539
+    },
+    "seconds": 0.3
+   }
+  },
+  {
+   "id": "de-implicit",
+   "wanted": true,
+   "ok": true,
+   "reply": {
+    "content": "",
+    "reasoning": "Der Nutzer fragt nach dem Stand des Umzugs des Serverraums. Ich sollte die gespeicherten Notizen abrufen, um den Kontext zu finden. Ich werde die Funktion vault_search mit dem Query \"Umzug des Serverraums\" oder ähnlich aufrufen.\n",
+    "tool_calls": [
+     {
+      "type": "function",
+      "function": {
+       "name": "vault_search",
+       "arguments": "{\"query\":\"Umzug des Serverraums\"}"
+      },
+      "id": "EXilxW5k2NiA22jxDbM0G3F4dqx2jMbJ"
+     }
+    ],
+    "finish": "tool_calls",
+    "usage": {
+     "completion_tokens": 87,
+     "prompt_tokens": 220,
+     "total_tokens": 307,
+     "prompt_tokens_details": {
+      "cached_tokens": 199
+     }
+    },
+    "timings": {
+     "cache_n": 199,
+     "prompt_n": 21,
+     "prompt_ms": 35.17,
+     "prompt_per_token_ms": 1.674761904761905,
+     "prompt_per_second": 597.099800966733,
+     "predicted_n": 87,
+     "predicted_ms": 633.156,
+     "predicted_per_token_ms": 7.362279069767442,
+     "predicted_per_second": 135.82750538571855
+    },
+    "seconds": 0.7
+   }
+  },
+  {
+   "id": "en-none",
+   "wanted": false,
+   "ok": true,
+   "reply": {
+    "content": "You're welcome! Have a great evening! 😊",
+    "reasoning": "Okay, the user says, \"Thanks, that is all. Have a good evening!\" So they're ending the conversation. I need to check if there are any tools I should use here. The only tool available is vault_search, which searches notes. But the user is just saying goodbye. There's no need to call any functions here. I should respond politely and end the interaction.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 92,
+     "prompt_tokens": 217,
+     "total_tokens": 309,
+     "prompt_tokens_details": {
+      "cached_tokens": 199
+     }
+    },
+    "timings": {
+     "cache_n": 199,
+     "prompt_n": 18,
+     "prompt_ms": 36.426,
+     "prompt_per_token_ms": 2.0236666666666667,
+     "prompt_per_second": 494.15252841377037,
+     "predicted_n": 92,
+     "predicted_ms": 664.713,
+     "predicted_per_token_ms": 7.304538461538461,
+     "predicted_per_second": 136.90118893417159
+    },
+    "seconds": 0.7
+   }
+  },
+  {
+   "id": "de-none",
+   "wanted": false,
+   "ok": true,
+   "reply": {
+    "content": "You're very welcome! If you need any further assistance, feel free to ask. Have a wonderful evening! 😊",
+    "reasoning": "Okay, the user said \"Danke, das war alles. Schönen Abend!\" which is German for \"Thank you, that was all. Have a nice evening!\". They're expressing thanks and wishing someone a good evening. I need to check if there's any tool I can use here. The only tool available is vault_search, which searches the user's notes. But the user's message is just a polite closing, not a query that requires searching notes. There's no function needed here. I should respond politely without using any tools.\n",
+    "tool_calls": [],
+    "finish": "stop",
+    "usage": {
+     "completion_tokens": 138,
+     "prompt_tokens": 218,
+     "total_tokens": 356,
+     "prompt_tokens_details": {
+      "cached_tokens": 199
+     }
+    },
+    "timings": {
+     "cache_n": 199,
+     "prompt_n": 19,
+     "prompt_ms": 36.232,
+     "prompt_per_token_ms": 1.9069473684210525,
+     "prompt_per_second": 524.3983219253698,
+     "predicted_n": 138,
+     "predicted_ms": 978.766,
+     "predicted_per_token_ms": 7.144277372262773,
+     "predicted_per_second": 139.97216903733886
+    },
+    "seconds": 1.0
+   }
+  }
+ ]
+}
