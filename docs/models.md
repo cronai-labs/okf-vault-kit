@@ -8,7 +8,7 @@ Verified against public model cards and Artificial Analysis as of September 2026
 |---|---|---|---|---|
 | **MiniCPM5-2B** (kit default) | OpenBMB / ModelBest | 2.5 B dense, 128k | Apache-2.0 | Released Sept 2026 as "2B-class SOTA"; standard Llama architecture (works in every runtime); tool calling and a thinking toggle; official GGUF at `openbmb/MiniCPM5-2B-GGUF`. Artificial Analysis: highest Intelligence Index of any open model under 4B, token-efficient, low hallucination rate because it declines what it does not know |
 | Qwen3.5-2B | Alibaba | ~2 B | Apache-2.0 | The benchmark peer in the MiniCPM5 model card; broad language coverage incl. German; strong tool use |
-| Gemma 4 E2B | Google | 2 B effective | Gemma terms | Google's on-device line; excellent multilingual; check the licence for commercial redistribution |
+| Gemma 4 E2B | Google | 2 B effective | Apache-2.0 | Google's on-device line; excellent multilingual |
 | LFM2.5-2.6B | Liquid AI | 2.6 B | LFM open licence | Hybrid architecture tuned for CPU/edge latency |
 | Granite 4.2 3B | IBM | 3 B | Apache-2.0 | Enterprise-friendly licence and documentation; conservative, factual style |
 | Ministral 3 (3B) | Mistral | 3 B | Apache-2.0 | The EU-origin option in this size; verify the current release name and reasoning variant before standardising on it |
