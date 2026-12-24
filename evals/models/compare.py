@@ -138,7 +138,8 @@ def tool_ok(reply: dict, wanted: bool) -> bool:
 
 def cmd_run(args) -> int:
     headroom = kitproviders.reasoning_headroom()
-    result = {"label": args.label, "date": datetime.date.today().isoformat(), "headroom": headroom, "answers": [], "tools": []}
+    result = {"label": args.label, "date": datetime.date.today().isoformat(), "headroom": headroom,
+              "add_system": args.add_system, "answers": [], "tools": []}
 
     def save() -> None:
         tmp = args.out.with_suffix(".tmp")
@@ -146,6 +147,8 @@ def cmd_run(args) -> int:
         tmp.replace(args.out)
 
     for p in load(PROMPTS):
+        if args.add_system:
+            p["messages"][0]["content"] += " " + args.add_system
         reply = post(p["messages"], kitproviders.ANSWER_TOKENS, headroom)
         row = {"id": p["id"], "lang": p["lang"], "kind": p["kind"], "default": reply, **grade(p, reply["content"])}
         if not reply["content"].strip():     # empty at the kit's budget is its own finding; then ask with room to think
@@ -172,6 +175,7 @@ def main() -> int:
     r = sub.add_parser("run", allow_abbrev=False)
     r.add_argument("--label", required=True)
     r.add_argument("--out", required=True, type=Path)
+    r.add_argument("--add-system", default="", metavar="TEXT", help="add a sentence to the system prompt of the questions; recorded in the output")
     r.set_defaults(fn=cmd_run)
     args = ap.parse_args()
     return args.fn(args)
