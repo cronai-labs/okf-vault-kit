@@ -117,9 +117,9 @@ The kit is MIT. What else you install, and under which terms, is listed in
   ([obsidian.md/license](https://obsidian.md/license), read 2026-09-16). A Commercial License is
   sold, but it is optional support, not a requirement — so there is no per-seat cost to clear
   before a rollout.
-- **Gemma-family models** (including the embedding model qmd downloads by default) are under
-  Google's Gemma Terms of Use, not an OSI-approved licence. The kit's default chat model,
-  MiniCPM5-2B, is Apache-2.0.
+- **The embedding model qmd downloads by default**, `embeddinggemma-300M`, is under Google's
+  [Gemma Terms of Use](https://ai.google.dev/gemma/terms), not an OSI-approved licence. The kit's
+  default chat model, MiniCPM5-2B, is Apache-2.0, and so is Gemma 4 (both read 2026-12-24).
 
 ## Data protection
 

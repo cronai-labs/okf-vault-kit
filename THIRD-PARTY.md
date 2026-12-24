@@ -41,13 +41,15 @@ differ and some are not OSI-style open source:
 |---|---|---|
 | MiniCPM5-2B (default) | Apache-2.0 | The kit's recommended default. |
 | Qwen3.5-2B | Apache-2.0 | Stronger in German. |
-| Gemma 4 E2B | Google's **Gemma Terms of Use** | Not an OSI licence. It carries use restrictions and a redistribution clause — read it before deploying in a company. |
+| Gemma 4 E2B | Apache-2.0 | Google; [Gemma 4 has its own licence page](https://ai.google.dev/gemma/docs/gemma_4_license). Earlier Gemma models are under the Gemma Terms of Use. |
 | Granite 4.2 3B | Apache-2.0 | IBM; enterprise documentation. |
 | Ministral 3 | check the current release | Mistral has shipped both Apache-2.0 and research-only licences; verify per release. |
 
 qmd downloads its own embedding, reranking and query-expansion models (EmbeddingGemma, Qwen3
-Reranker, a query-expansion model) into `~/.cache/qmd/models`. EmbeddingGemma is under the **Gemma
-Terms of Use** as well.
+Reranker, a query-expansion model) into `~/.cache/qmd/models`. The default
+embedding model, `embeddinggemma-300M`, is under Google's
+[**Gemma Terms of Use**](https://ai.google.dev/gemma/terms): not an OSI licence, with use restrictions
+and a redistribution clause — read it before deploying in a company.
 
 GGUF is a plain tensor container with no code execution path, unlike pickle-based formats. Download
 from the publisher's own Hugging Face organisation.
