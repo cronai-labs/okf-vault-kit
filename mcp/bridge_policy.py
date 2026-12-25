@@ -5,7 +5,8 @@ the MCP tools and the backend:
 
   * read-only mode          write tools are not even registered
   * write allow/deny lists  vault-relative folder prefixes, checked against the path the backend resolves to
-                            (case-insensitively); people notes and system folders are denied by default
+                            (case-insensitively); the people, system, templates and archive folders, whatever
+                            this vault calls them, are denied by default
   * confidential hiding     notes with `sensitivity: confidential`, every file a confidential folder or path rule in
                             `.okf-vault-kit.yaml` covers, and with `open_folders` declared every file outside them (all of
                             them while that file is broken), are invisible to reads,
@@ -37,12 +38,21 @@ from typing import Any
 
 import kitgraph
 import kitlib
+import kitrecon
 
 # The kit config is denied with the rest (#135): it holds the confidentiality floors and open
 # folders, so a model that could write it could widen what this bridge hides. So is the lock file (#146):
 # its schema number is what makes a kit that does not know the vault's formats refuse it.
-DEFAULT_DENY_WRITE = ("05-people", "99-system", "90-templates", "09-archive", ".obsidian", ".kit", kitlib.CONFIG_REL,
-                      kitlib.LOCK_REL, "index.md", "log.md", "context.jsonld")
+RESERVED_WRITE = (".obsidian", ".kit", kitlib.CONFIG_REL, kitlib.LOCK_REL, "index.md", "log.md", "context.jsonld")
+
+
+def default_deny_write(vault: Path | None) -> tuple[str, ...]:
+    """What model-chosen writes may not touch unless the user says otherwise: the people, system, templates
+    and archive folders, by role (#113), and the reserved files. A folder ends in `/` (`_prefix_hit`)."""
+    return (*(f + "/" for f in kitlib.protected_folders(vault)), *RESERVED_WRITE)
+
+
+DEFAULT_DENY_WRITE = default_deny_write(None)
 READ_TOOLS = ("read_note", "list_files", "search", "backlinks", "graph_neighbors", "graph_path", "graph_query", "graph_context", "todos")
 WRITE_TOOLS = ("create_note", "append_note", "daily_append", "set_property", "file_minutes")
 
@@ -54,7 +64,7 @@ class PolicyError(RuntimeError):
 @dataclass
 class Policy:
     read_only: bool = False
-    deny_write: tuple[str, ...] = DEFAULT_DENY_WRITE
+    deny_write: tuple[str, ...] | None = None  # None = `default_deny_write`, asked of the vault on every write
     allow_write: tuple[str, ...] = ()          # when set, only these prefixes are writable (deny still applies)
     hide_confidential: bool = True
     max_write_bytes: int = 20_000
@@ -68,7 +78,7 @@ class Policy:
         audit = None
         if not getattr(args, "no_audit", False) and vault is not None:
             audit = Path(args.audit) if getattr(args, "audit", None) else vault / ".kit" / "bridge-audit.jsonl"
-        deny = tuple(p.strip("/ ") for p in (args.deny_write.split(",") if getattr(args, "deny_write", None) else DEFAULT_DENY_WRITE) if p.strip("/ "))
+        deny = tuple(p.strip("/ ") for p in args.deny_write.split(",") if p.strip("/ ")) if getattr(args, "deny_write", None) else None
         allow = tuple(p.strip("/ ") for p in (args.allow_write.split(",") if getattr(args, "allow_write", None) else ()) if p.strip("/ "))
         return Policy(read_only=bool(getattr(args, "read_only", False)), deny_write=deny, allow_write=allow,
                       hide_confidential=not getattr(args, "show_confidential", False),
@@ -76,11 +86,14 @@ class Policy:
                       allow_overwrite=bool(getattr(args, "allow_overwrite", False)),
                       propose=bool(getattr(args, "propose", False)), audit_path=audit)
 
-    def describe(self) -> str:
+    def denied(self, vault: Path | None) -> tuple[str, ...]:
+        return default_deny_write(vault) if self.deny_write is None else self.deny_write
+
+    def describe(self, vault: Path | None = None) -> str:
         parts = ["read-only" if self.read_only else "read-write",
                  "propose" if self.propose else "direct writes",
                  "confidential hidden" if self.hide_confidential else "confidential visible",
-                 f"deny={','.join(self.deny_write) or '-'}", f"allow={','.join(self.allow_write) or '*'}",
+                 f"deny={','.join(self.denied(vault)) or '-'}", f"allow={','.join(self.allow_write) or '*'}",
                  "overwrite allowed" if self.allow_overwrite else "overwrite denied",
                  f"max {self.max_write_bytes} B/write, {self.max_writes_per_minute}/min",
                  f"audit={self.audit_path or 'off'}"]
@@ -111,15 +124,18 @@ def _prefix_hit(rel: str, prefixes: tuple[str, ...]) -> str | None:
     """The deny/allow prefix a vault-relative path falls under, compared case-insensitively.
 
     macOS and Windows open `05-People/x` and `05-people/x` as the same file, so a case-sensitive
-    comparison is a bypass there; on case-sensitive Linux folding can only ever deny more.
+    comparison is a bypass there; on case-sensitive Linux folding can only ever deny more. The two
+    Unicode forms of `ü` are one name to macOS as well. An entry without a slash at the end also hits a
+    note of that name in any folder; one with it is a folder only, so `archive/` leaves
+    `projects/archive.md` alone.
     """
-    low = rel.casefold()
+    low = kitlib._match_form(rel)
     low_md = low + ".md"
-    name = Path(rel).name.casefold()
+    name = low.rsplit("/", 1)[-1]
     for pre in prefixes:
-        pre_n = pre.rstrip("/").casefold()
-        if low == pre_n or low_md == pre_n or low.startswith(pre_n + "/") or name == pre_n:
-            return pre
+        pre_n = kitlib._match_form(pre)
+        if low == pre_n or low_md == pre_n or low.startswith(pre_n + "/") or (name == pre_n and not pre.endswith("/")):
+            return pre.rstrip("/")
     return None
 
 
@@ -210,7 +226,7 @@ class Guarded:
         rel = _norm_rel(target)
         if not rel or _escapes(rel):
             raise PolicyError(f"{tool}: `{target}` is not a path inside the vault")
-        hit = _prefix_hit(rel, self.policy.deny_write)
+        hit = _prefix_hit(rel, self.policy.denied(self.vault))
         if hit:
             raise PolicyError(f"{tool}: writes to `{hit}` are denied by policy (edit it yourself in Obsidian)")
         if self.policy.allow_write and not _prefix_hit(rel, self.policy.allow_write):
@@ -228,15 +244,18 @@ class Guarded:
         if template:
             tpl = str(template).strip().replace("\\", "/")
             if posixpath.isabs(tpl) or re.match(r"^[A-Za-z]:", tpl) or ".." in tpl.split("/"):
-                raise PolicyError(f"{tool}: template `{template}` must be a name under 90-templates")
+                raise PolicyError(f"{tool}: template `{template}` must be a name in the templates folder")
             # The copy carries the template's `sensitivity` line, so a labelled template comes out
             # as a hidden note, as the kit's own person template does. A floor or path rule over the
             # template does not travel, and neither does a label that could not be read: those
             # would come out as an ordinary note (#120).
-            tpl_rel = "90-templates/" + tpl.strip("/") + ("" if tpl.lower().endswith(".md") else ".md")
-            if self.policy.hide_confidential and (
-                    not self.vault or kitlib.confidential_floor(self.vault, tpl_rel) is not False
-                    or kitlib.own_confidentiality(self.vault, tpl_rel) is None):
+            # Both backends' folder: `fs` takes the role's, Obsidian behind `cli` its own setting.
+            folders = {kitlib.vault_layout(self.vault)["templates"]} | ({kitlib.template_folder(self.vault)[0]} - {None}
+                                                                        if self.vault else set())
+            name = tpl.strip("/") + ("" if tpl.lower().endswith(".md") else ".md")
+            if self.policy.hide_confidential and (not self.vault or any(
+                    kitlib.confidential_floor(self.vault, f"{f}/{name}") is not False
+                    or kitlib.own_confidentiality(self.vault, f"{f}/{name}") is None for f in folders)):
                 raise PolicyError(f"{tool}: template `{template}` is under a confidential folder or path rule, outside "
                                   "the open folders, or its confidentiality cannot be told; agents do not copy it (policy)")
         if len(payload.encode("utf-8")) > self.policy.max_write_bytes:
@@ -397,7 +416,7 @@ class Guarded:
         if rel == _UNRESOLVED:
             return False
         rel = _norm_rel(rel)
-        if not rel or _escapes(rel) or _prefix_hit(rel, self.policy.deny_write):
+        if not rel or _escapes(rel) or _prefix_hit(rel, self.policy.denied(self.vault)):
             return False
         return not (self.policy.allow_write and not _prefix_hit(rel, self.policy.allow_write))
 
@@ -414,7 +433,7 @@ class Guarded:
         return self._write("append_note", args, target, content, lambda: self.backend.append_note(file, content))
 
     def daily_append(self, content: str, day: dt.date | None = None) -> str:
-        target = kitlib.daily_note_path(self.vault, day or dt.date.today()).relative_to(self.vault).as_posix() if self.vault else "01-journal/daily"
+        target = kitlib.daily_note_path(self.vault, day or dt.date.today()).relative_to(self.vault).as_posix() if self.vault else kitlib.vault_layout(None)["journal"] + "/daily"
         return self._write("daily_append", {"content": content}, target, content, lambda: self.backend.daily_append(content, day))
 
     def set_property(self, file: str, name: str, value: Any) -> str:
@@ -425,7 +444,7 @@ class Guarded:
 
     def file_minutes(self, text: str, title: str, date: str = "", project: str = "", people: str = "", kind: str = "project"):
         args = {"text": text, "title": title, "date": date, "project": project, "people": people, "kind": kind}
-        target = f"02-meetings/{(date or dt.date.today().isoformat())}-{kitlib.slugify(title)}"
+        target = kitrecon.meeting_rel(self.vault, date or dt.date.today().isoformat(), title)
 
         def run():
             daily_rel = self._daily_rel(date)

@@ -19,7 +19,7 @@ The layer is enforced inside the bridge and nowhere else. Everything in this sec
 | Control | Flag | Default |
 |---|---|---|
 | Read-only | `--read-only` | off — write tools are then **not registered at all**, so the model cannot even attempt them |
-| Write deny-list (folder prefixes, file names) | `--deny-write a,b` | `05-people, 99-system, 90-templates, 09-archive, .obsidian, .kit, .okf-vault-kit.yaml, .okf-vault-kit.lock, index.md, log.md, context.jsonld` |
+| Write deny-list (folder prefixes, file names) | `--deny-write a,b` | the people, system, templates and archive folders, whatever [the vault calls them](tools.md#folder-roles-your-own-folder-names) (`05-people` and `people` are both denied, and so on); and `.obsidian, .kit, .okf-vault-kit.yaml, .okf-vault-kit.lock, index.md, log.md, context.jsonld` |
 | Write allow-list (only these are writable; deny still applies) | `--allow-write 02-meetings,01-journal` | everything not denied |
 | Confidential hiding | `--show-confidential` to disable | **on**: notes with `sensitivity: confidential`, every file a confidential folder or path rule in `.okf-vault-kit.yaml` covers ([below](#scoped-hiding-confidential-folders-and-path-rules)), and, once `open_folders` is declared, every file outside the open folders ([below](#open-folders-everything-else-is-confidential)), are invisible to the bridge's read, search, list, backlinks and todos tools, the `graph_*` tools and context packs, and `file_meeting_minutes` links neither people nor projects to them and returns names, never paths. Not to anything that reads the files directly (§5) |
 | Size limit per write | `--max-write-bytes N` | 20 000 |

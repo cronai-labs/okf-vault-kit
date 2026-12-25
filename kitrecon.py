@@ -27,10 +27,9 @@ from pathlib import Path
 import kitgraph
 import kitlib
 
-PROJECT_HUB = "03-projects/projects.md"
-DECISION_HUB = "06-decisions/decision-log.md"
-PRIORITIES = "00-home/priorities.md"
-DIGEST = "00-home/todo-digest.md"
+# Where the hub notes are in a vault that says nothing else; `kitlib.vault_layout(vault)` has the vault's own.
+PROJECT_HUB, DECISION_HUB, PRIORITIES, DIGEST = (
+    kitlib.vault_layout(None)[hub] for hub in ("project_hub", "decision_hub", "priorities", "todo_digest"))
 CLOSED_STATES = {"done", "decided", "superseded", "archived", "cancelled"}
 
 TASK_RE = re.compile(r"^(?P<indent>\s*)[-*]\s+\[(?P<mark> |x|X)\]\s+(?P<text>.*?)\s*$")
@@ -48,7 +47,6 @@ TASKS_SIGNIFIER_RE = re.compile(
 TABLE_ROW_RE = re.compile(r"^\|(.+)\|\s*$")
 CELL_SPLIT_RE = re.compile(r"(?<!\\)\|")                       # `\|` is a literal pipe inside a cell, not a border
 LINK_TARGET_RE = re.compile(r"\[[^\]]*\]\(\s*(?:<(?P<angle>[^>]*)>|(?P<plain>[^)]*?))(?:\s+\"[^\"]*\")?\s*\)")
-TEMPLATE_DIR = "90-templates"
 
 
 # ================================================================ hub reconciliation
@@ -234,21 +232,22 @@ def _unreadable_hub(rel: str) -> Change:
 
 
 def _reconcile_projects(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Change]:
-    hub = vault / PROJECT_HUB
+    hub_rel = kitlib.vault_layout(vault)["project_hub"]
+    hub = vault / hub_rel
     if not hub.exists():
         return []
     text = kitlib.read_text(hub)
     if text is None:
-        return [_unreadable_hub(PROJECT_HUB)]
+        return [_unreadable_hub(hub_rel)]
     lines = text.splitlines()
     loc = _find_table(lines, "## One-liners")
     if not loc:
-        return [Change("hub_no_table", PROJECT_HUB, "no one-liner table found under '## One-liners'")]
+        return [Change("hub_no_table", hub_rel, "no one-liner table found under '## One-liners'")]
     header_i, first, end = loc
     header = [h.lower() for h in _split_row(lines[header_i])]
     col = {name: header.index(name) for name in ("project", "health", "state", "next milestone", "one line") if name in header}
     if "project" not in col:
-        return [Change("hub_no_table", PROJECT_HUB, "table lacks a 'Project' column")]
+        return [Change("hub_no_table", hub_rel, "table lacks a 'Project' column")]
     changes: list[Change] = []
     seen: set[str] = set()
     drop: list[int] = []
@@ -261,19 +260,19 @@ def _reconcile_projects(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Cha
         # rewriting its cells would only keep it current. Earlier versions of reconcile wrote
         # such rows themselves; removing them is what cleans those vaults up. Only on a certain
         # yes: a target we cannot read or parse leaves the row alone (_unverifiable_row).
-        verdict = _row_confidentiality(vault, g, PROJECT_HUB, cells[col["project"]])
+        verdict = _row_confidentiality(vault, g, hub_rel, cells[col["project"]])
         if verdict:
-            changes.append(_confidential_row(PROJECT_HUB, i + 1, apply))
+            changes.append(_confidential_row(hub_rel, i + 1, apply))
             drop.append(i)
             continue
-        nid = _row_target_id(g, PROJECT_HUB, cells[col["project"]])
+        nid = _row_target_id(g, hub_rel, cells[col["project"]])
         if verdict is None:
-            changes.append(_unverifiable_row(PROJECT_HUB, i + 1))
+            changes.append(_unverifiable_row(hub_rel, i + 1))
             if nid:
                 seen.add(nid)     # the row is there; asking for a second one would duplicate it
             continue
         if not nid:
-            changes.append(Change("hub_broken_row", PROJECT_HUB, f"row '{cells[col['project']]}' does not link to a project note"))
+            changes.append(Change("hub_broken_row", hub_rel, f"row '{cells[col['project']]}' does not link to a project note"))
             continue
         seen.add(nid)
         props = g.nodes[nid].props
@@ -281,7 +280,7 @@ def _reconcile_projects(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Cha
         drift = {k: (cells[col[k]], v) for k, v in expected.items() if k in col and cells[col[k]] != v}
         if drift:
             desc = "; ".join(f"{k}: hub '{a}' vs note '{b}'" for k, (a, b) in drift.items())
-            ch = Change("hub_drift", PROJECT_HUB, f"{nid} — {desc}")
+            ch = Change("hub_drift", hub_rel, f"{nid} — {desc}")
             if apply:
                 for k, (_, v) in drift.items():
                     cells[col[k]] = v
@@ -295,10 +294,10 @@ def _reconcile_projects(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Cha
     new_rows = []
     for nid in sorted(missing):
         n = g.nodes[nid]
-        ch = Change("hub_missing_row", PROJECT_HUB, f"active project {nid} has no one-liner")
+        ch = Change("hub_missing_row", hub_rel, f"active project {nid} has no one-liner")
         if apply:
             cells = [""] * len(header)
-            cells[col["project"]] = f"[{n.title}]({_link(PROJECT_HUB, nid)})"
+            cells[col["project"]] = f"[{n.title}]({_link(hub_rel, nid)})"
             if "health" in col: cells[col["health"]] = str(n.props.get("health") or "")
             if "state" in col: cells[col["state"]] = str(n.props.get("state") or "")
             if "next milestone" in col: cells[col["next milestone"]] = _milestone_text(n.props)
@@ -315,21 +314,22 @@ def _reconcile_projects(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Cha
 
 
 def _reconcile_decisions(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Change]:
-    hub = vault / DECISION_HUB
+    hub_rel = kitlib.vault_layout(vault)["decision_hub"]
+    hub = vault / hub_rel
     if not hub.exists():
         return []
     text = kitlib.read_text(hub)
     if text is None:
-        return [_unreadable_hub(DECISION_HUB)]
+        return [_unreadable_hub(hub_rel)]
     lines = text.splitlines()
     loc = _find_table(lines, "## Register")
     if not loc:
-        return [Change("hub_no_table", DECISION_HUB, "no register table found under '## Register'")]
+        return [Change("hub_no_table", hub_rel, "no register table found under '## Register'")]
     header_i, first, end = loc
     header = [h.lower() for h in _split_row(lines[header_i])]
     col = {name: header.index(name) for name in ("date", "decision", "state", "where decided", "note") if name in header}
     if "note" not in col:
-        return [Change("hub_no_table", DECISION_HUB, "table lacks a 'Note' column")]
+        return [Change("hub_no_table", hub_rel, "table lacks a 'Note' column")]
     changes: list[Change] = []
     seen: set[str] = set()
     rows: list[tuple[str, str]] = []   # (date, line)
@@ -338,19 +338,19 @@ def _reconcile_decisions(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Ch
         if len(cells) < len(header):
             cells += [""] * (len(header) - len(cells))
         # Deleted, not reconciled: see the same exception in _reconcile_projects (#52).
-        verdict = _row_confidentiality(vault, g, DECISION_HUB, cells[col["note"]])
+        verdict = _row_confidentiality(vault, g, hub_rel, cells[col["note"]])
         if verdict:
-            changes.append(_confidential_row(DECISION_HUB, i + 1, apply))
+            changes.append(_confidential_row(hub_rel, i + 1, apply))
             continue          # not kept in `rows`, so the rewrite below leaves it out
-        nid = _row_target_id(g, DECISION_HUB, cells[col["note"]])
+        nid = _row_target_id(g, hub_rel, cells[col["note"]])
         if verdict is None:
-            changes.append(_unverifiable_row(DECISION_HUB, i + 1))
+            changes.append(_unverifiable_row(hub_rel, i + 1))
             if nid:
                 seen.add(nid)
             rows.append((cells[col["date"]] if "date" in col else "", lines[i]))   # kept: the rewrite keeps only `rows`
             continue
         if not nid:
-            changes.append(Change("hub_broken_row", DECISION_HUB, f"row '{cells[col.get('decision', 0)]}' does not link to a decision note"))
+            changes.append(Change("hub_broken_row", hub_rel, f"row '{cells[col.get('decision', 0)]}' does not link to a decision note"))
             rows.append(("", lines[i])); continue
         seen.add(nid)
         props = g.nodes[nid].props
@@ -358,7 +358,7 @@ def _reconcile_decisions(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Ch
         drift = {k: (cells[col[k]], v) for k, v in expected.items() if k in col and cells[col[k]] != v}
         if drift:
             desc = "; ".join(f"{k}: hub '{a}' vs note '{b}'" for k, (a, b) in drift.items())
-            ch = Change("hub_drift", DECISION_HUB, f"{nid} — {desc}")
+            ch = Change("hub_drift", hub_rel, f"{nid} — {desc}")
             if apply:
                 for k, (_, v) in drift.items():
                     cells[col[k]] = v
@@ -370,13 +370,13 @@ def _reconcile_decisions(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Ch
                and not _node_confidential(vault, g, nid)]
     for nid in sorted(missing):
         n = g.nodes[nid]
-        ch = Change("hub_missing_row", DECISION_HUB, f"decision {nid} is not in the register")
+        ch = Change("hub_missing_row", hub_rel, f"decision {nid} is not in the register")
         if apply:
             cells = [""] * len(header)
             if "date" in col: cells[col["date"]] = kitgraph._iso(n.props.get("date") or "")
             if "decision" in col: cells[col["decision"]] = n.title
             if "state" in col: cells[col["state"]] = str(n.props.get("state") or "")
-            cells[col["note"]] = f"[note]({_link(DECISION_HUB, nid)})"
+            cells[col["note"]] = f"[note]({_link(hub_rel, nid)})"
             rows.append((cells[col["date"]] if "date" in col else "", "| " + " | ".join(cells) + " |"))
             ch.applied = True
         changes.append(ch)
@@ -388,12 +388,13 @@ def _reconcile_decisions(vault: Path, g: kitgraph.Graph, apply: bool) -> list[Ch
 
 
 def _reconcile_priorities(vault: Path, g: kitgraph.Graph) -> list[Change]:
-    p = vault / PRIORITIES
+    hub_rel = kitlib.vault_layout(vault)["priorities"]
+    p = vault / hub_rel
     if not p.exists():
         return []
     text = kitlib.read_text(p)
     if text is None:
-        return [_unreadable_hub(PRIORITIES)]
+        return [_unreadable_hub(hub_rel)]
     m = re.search(r"^## Open decisions\s*$(.*?)(?=^## |\Z)", text, re.M | re.S)
     section = m.group(1) if m else ""
     changes = []
@@ -403,7 +404,7 @@ def _reconcile_priorities(vault: Path, g: kitgraph.Graph) -> list[Change]:
         if (n.kind == "note" and n.type == "decision" and n.props.get("state") == "open"
                 and Path(nid).name not in section and n.title not in section
                 and not _node_confidential(vault, g, nid)):
-            changes.append(Change("priorities_missing_open_decision", PRIORITIES, f"open decision {nid} is not listed under '## Open decisions'"))
+            changes.append(Change("priorities_missing_open_decision", hub_rel, f"open decision {nid} is not listed under '## Open decisions'"))
     return changes
 
 
@@ -479,8 +480,10 @@ def _plausible_owner(owner: str, has_due: bool) -> bool:
 def scan_todos(vault: Path, g: kitgraph.Graph | None = None) -> list[Task]:
     vault = Path(vault)
     tasks: list[Task] = []
+    layout = kitlib.vault_layout(vault)
     for note in kitlib.load_vault(vault):
-        if note.path.name in kitlib.RESERVED_FILENAMES or note.rel.startswith(("90-templates/", "09-archive/")) or note.rel == DIGEST:
+        if (note.path.name in kitlib.RESERVED_FILENAMES or note.rel == layout["todo_digest"]
+                or layout.holds("templates", note.rel) or layout.holds("archive", note.rel)):
             continue
         ntype = str((note.frontmatter or {}).get("type") or "")
         full = kitlib.read_text(note.path)
@@ -655,7 +658,8 @@ def render_digest(rep: TodoReport, from_file: str = DIGEST, actor: str = "proces
     return "\n".join(lines).rstrip() + "\n"
 
 
-def write_digest(vault: Path, rep: TodoReport, path: str = DIGEST) -> Path:
+def write_digest(vault: Path, rep: TodoReport, path: str | None = None) -> Path:
+    path = path or kitlib.vault_layout(vault)["todo_digest"]
     out = Path(vault) / path
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(render_digest(rep, path), encoding="utf-8", newline="\n")
@@ -752,6 +756,12 @@ def detect_entities(text: str, g: kitgraph.Graph) -> tuple[list[str], list[str]]
 MINUTES_MODES = ("raise", "plain")
 
 
+def meeting_rel(vault: Path | None, day: str, title: str) -> str:
+    """The path a meeting note is filed at. The bridge's policy checks this path and `file_minutes`
+    writes it, so both take it from here."""
+    return f"{kitlib.vault_layout(vault)['meetings']}/{day}-{kitlib.slugify(title)}.md"
+
+
 def file_minutes(vault: Path, text: str, title: str, date: dt.date | None = None, project: str | None = None,
                  people: list[str] | None = None, kind: str = "project", g: kitgraph.Graph | None = None,
                  dry_run: bool = False, force: bool = False, daily: bool = False, actor: str = "process:kit-minutes",
@@ -822,17 +832,18 @@ def file_minutes(vault: Path, text: str, title: str, date: dt.date | None = None
                 lst = getattr(m, k)
                 if _task_key(item) not in {_task_key(x) for x in lst}:
                     lst.append(item if k != "actions" or item.startswith("- [ ]") else _format_action(item, "", ""))
-    rel = f"02-meetings/{date.isoformat()}-{kitlib.slugify(title)}.md"
+    rel = meeting_rel(vault, date.isoformat(), title)
+    templates = kitlib.vault_layout(vault)["templates"]
     m.path = rel
     if dry_run:
         return m
     out = vault / rel
     if out.exists() and not force:
         raise FileExistsError(f"{rel} exists — pass force=True/--force to overwrite")
-    tpl = vault / TEMPLATE_DIR / "meeting.md"
+    tpl = vault / templates / "meeting.md"
     tpl_text = kitlib.read_text(tpl) if tpl.exists() else None
     if tpl.exists() and tpl_text is None:
-        m.skipped.append(f"{TEMPLATE_DIR}/meeting.md (not valid UTF-8; the note was written from the built-in shape)")
+        m.skipped.append(f"{templates}/meeting.md (not valid UTF-8; the note was written from the built-in shape)")
     # The title is model- or user-chosen, so it never goes through YAML syntax: a `"`, `\` or `:`
     # in it broke `title: "{{title}}"` and the built-in shape alike. The frontmatter is rendered
     # with a placeholder and the real title is set below as a value; only the body gets the text.
@@ -865,7 +876,7 @@ def file_minutes(vault: Path, text: str, title: str, date: dt.date | None = None
     if (m.confidential_links or overwrites_confidential) and str(fm.get("sensitivity", "")).strip().lower() != kitlib.CONFIDENTIAL:
         fm["sensitivity"] = kitlib.CONFIDENTIAL
     rest = _fill_section(rest, "## Outcomes", m.outcomes)
-    rest = _fill_section(rest, "## Decisions", m.decisions, hint_target=rel)
+    rest = _fill_section(rest, "## Decisions", m.decisions, hint_target=rel, templates=templates)
     rest = _fill_section(rest, "## Actions", m.actions, raw_lines=True)
     rest = _fill_recap(rest, text)
     fm_text = yaml.safe_dump(fm, sort_keys=False, allow_unicode=True, default_flow_style=None).rstrip("\n")
@@ -886,7 +897,7 @@ def file_minutes(vault: Path, text: str, title: str, date: dt.date | None = None
             m.skipped.append(f"{dpath.relative_to(vault).as_posix()} (not valid UTF-8; the daily-note line was not written)")
             return m
         if not dpath.exists():
-            dtpl = vault / kitlib.obsidian_config(vault, "daily-notes.json").get("template", "90-templates/daily.md")
+            dtpl = kitlib.daily_template(vault)
             dtpl_text = kitlib.read_text(dtpl) if dtpl.exists() else None
             if dtpl.exists() and dtpl_text is None:
                 m.skipped.append(f"{dtpl.relative_to(vault).as_posix()} (not valid UTF-8; the daily note was created empty)")
@@ -908,7 +919,8 @@ def _describe(m: Minutes) -> str:
     return f"{first} ({len(m.actions)} actions, {len(m.decisions)} decisions)."
 
 
-def _fill_section(body: str, heading: str, items: list[str], hint_target: str = "", raw_lines: bool = False) -> str:
+def _fill_section(body: str, heading: str, items: list[str], hint_target: str = "", raw_lines: bool = False,
+                  templates: str = "") -> str:
     """Replace the lines under `heading` with `items`.
 
     `hint_target` is the vault path of the note being written; passing it keeps the template's
@@ -925,19 +937,19 @@ def _fill_section(body: str, heading: str, items: list[str], hint_target: str = 
     j = i + 1
     while j < len(lines) and not lines[j].startswith("## "):
         j += 1
-    hint = [_retarget_links(l, hint_target) for l in lines[i + 1:j] if hint_target and HINT_RE.match(l)][:1]
+    hint = [_retarget_links(l, hint_target, templates) for l in lines[i + 1:j] if hint_target and HINT_RE.match(l)][:1]
     new = [heading, ""] + (items if raw_lines else [f"- {x}" for x in items]) + hint + [""]
     lines[i:j] = new
     return "\n".join(lines) + ("\n" if body.endswith("\n") else "")
 
 
-def _retarget_links(line: str, note_rel: str) -> str:
-    """Rewrite a line taken from a template (its links are relative to `TEMPLATE_DIR`) for `note_rel`."""
+def _retarget_links(line: str, note_rel: str, templates: str) -> str:
+    """Rewrite a line taken from a template (its links are relative to the `templates` folder) for `note_rel`."""
     def repl(m: re.Match) -> str:
         target = kitlib.local_link(m.group(1))
         if target is None or target.startswith("/"):
             return m.group(0)
-        new = _link(note_rel, posixpath.normpath(TEMPLATE_DIR + "/" + target))
+        new = _link(note_rel, posixpath.normpath(templates + "/" + target))
         return "](" + (f"<{new}>" if m.group(1).startswith("<") else new) + ")"
     return re.sub(r"\]\((<[^<>\n]*>|[^)\s]+)\)", repl, line)
 

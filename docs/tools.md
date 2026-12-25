@@ -74,6 +74,38 @@ The `llm` slot has one provider because it does not need more: LM Studio, llama.
 run. Adding a provider means adding a class to `kitproviders.py` and registering it; it does not
 mean touching `kit.py`.
 
+## Folder roles: your own folder names
+
+The kit works by what a folder is for. It knows each role under two names, `05-people` and `people`, and
+takes the numbered one unless only the plain one is there. If you call a folder something else, say so:
+
+```yaml
+# <vault>/.okf-vault-kit.yaml
+layout:
+  people: contacts
+  archive: old/archive
+```
+
+| Key | Used for |
+|---|---|
+| `people`, `system`, `templates`, `archive` | the folders the bridge does not write to by default ([security.md](security.md)) |
+| `system` | the vault's `ontology.yml` |
+| `templates` | note templates, left out of `todos` and the simple search; undeclared, it is the folder in `.obsidian/templates.json` |
+| `archive` | left out of `todos` |
+| `meetings` | where `minutes` and `file_meeting_minutes` file a note |
+| `project_hub`, `decision_hub`, `priorities`, `todo_digest` | single notes; by default `projects.md`, `decision-log.md`, `priorities.md` and `todo-digest.md` in the `projects`, `decisions` and `home` folders |
+| `home`, `projects`, `decisions` | where those four are |
+| `inbox`, `journal`, `areas`, `knowledge`, `resources` | accepted, not used by any command yet; day notes follow `.obsidian/daily-notes.json` |
+
+The block only tells the kit where things are; it renames nothing. A vault without it behaves as before. An
+unknown role, a pattern, a path out of the vault, a `.` or `_` folder, or one folder for two roles
+makes the config broken, and every note is hidden until it is fixed: the block decides what is protected,
+so the kit does not guess. `validate` warns about a folder that is not there and about an Obsidian
+setting that names another one.
+
+After adding the block, run `kit.py config migrate --apply`. It raises the vault's schema number to 3, so
+that a kit up to 0.4, which would ignore the block and leave `contacts/` writable, refuses the vault.
+
 ## The vault's schema version, and one health check
 
 A vault records which version of the kit's formats it uses in `.okf-vault-kit.lock` at its root:
@@ -87,7 +119,8 @@ A vault records which version of the kit's formats it uses in `.okf-vault-kit.lo
 
 `schema` is one number for everything the kit reads or writes in a vault: the config, the layout,
 frontmatter rules, managed files, and what `.kit/` holds that is not rebuilt on demand. It rises in the
-release that changes any of them. `kit` is the version that wrote the file, for you to read; only the
+release that changes any of them. A vault carries the number its content needs, not the newest one: 2,
+or 3 once its config has a [`layout:` block](#folder-roles-your-own-folder-names). `kit` is the version that wrote the file, for you to read; only the
 number decides. The kit writes the file (`init`, and `config migrate --apply`, which also gives an
 older vault one; `init --force` over an older vault records the schema that vault had); do not edit it, and keep it in git, so every clone has it.
 
@@ -96,7 +129,7 @@ older vault one; `init --force` over an older vault records the schema that vaul
 | the kit's own | works |
 | newer than the kit | every command and every bridge tool refuses, `--show-confidential` or not, and says to upgrade the kit |
 | older, and unsafe to read (1: the config still at `.kit/config.yml`) | refuses the same way and names the migration |
-| older, and readable | works; `doctor` says a migration is pending (no released pair of versions is in this state yet) |
+| lower than its content needs (a `layout:` block at 2) | works; `doctor` and `validate` say to run `config migrate --apply` |
 | the file is there but broken (a merge conflict, say) | refuses: restore it from git. Only if no newer kit ever wrote the vault, delete it and run `config migrate --apply` |
 | no file | works out the schema from the vault and says so in `doctor`; reading never creates the file |
 

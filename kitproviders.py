@@ -261,8 +261,9 @@ class NaiveSearch:
             return []
         phrase = " ".join(terms)
         scored: list[Hit] = []
+        layout = kitlib.vault_layout(vault)
         for note in kitlib.load_vault(vault):
-            if note.path.name in kitlib.RESERVED_FILENAMES or note.rel.startswith("90-templates"):
+            if note.path.name in kitlib.RESERVED_FILENAMES or layout.holds("templates", note.rel):
                 continue
             text = note.body.lower()
             title = str((note.frontmatter or {}).get("title", note.path.stem)).lower()

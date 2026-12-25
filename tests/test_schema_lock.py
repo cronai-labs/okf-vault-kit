@@ -27,6 +27,7 @@ import bridge_policy as bp
 import vault_bridge as ob
 
 LOCK, NOW = kitlib.LOCK_REL, kitlib.SCHEMA_VERSION
+PLAIN = kitlib.UNRECORDED_SCHEMA        # what a vault without a `layout:` block needs (#113)
 NEWER = json.dumps({"schema": NOW + 1, "kit": "9.1.0"})
 OLDER = json.dumps({"schema": 1, "kit": "0.1.0"})
 FITS = json.dumps({"schema": NOW, "kit": "0.4.0"})
@@ -105,7 +106,7 @@ class TheResolver(_Vault):
     def test_a_lock_file_this_kit_knows(self):
         self.lock(FITS)
         s = kitlib.vault_schema(self.v)
-        self.assertEqual((s.number, s.recorded, s.kit, s.error, s.pending, s.unknown), (NOW, True, "0.4.0", None, False, False))
+        self.assertEqual((s.number, s.recorded, s.kit, s.error, s.unknown), (NOW, True, "0.4.0", None, False))
         self.lock('{"schema": 2, "kit": 7, "migrations": ["a"]}')
         s = kitlib.vault_schema(self.v)
         self.assertEqual((s.number, s.kit, s.error), (2, "", None), "a later kit's keys are fine; only the number decides")
@@ -175,15 +176,19 @@ class TheResolver(_Vault):
             return mock.Mock(st_mode=st.st_mode, st_size=st.st_size, st_mtime_ns=st.st_mtime_ns, st_ino=st.st_ino, st_ctime_ns=0)
         return lstat
 
-    def test_an_older_vault_the_kit_can_still_read_is_read_and_pending(self):
-        """No released pair is in this state yet; the next schema change makes one."""
-        self.lock(FITS)
-        with mock.patch.object(kitlib, "SCHEMA_VERSION", NOW + 1):
-            self.assertIsNone(kitlib.vault_schema(self.v).error)
-            self.assertEqual(main("todos", "--vault", str(self.v))[0], 0)
-            code, out, _ = main("doctor", "--check", "--vault", str(self.v))
+    def test_an_older_vault_is_read_and_pending_only_when_its_content_needs_more(self):
+        self.lock(json.dumps({"schema": PLAIN, "kit": "0.4.0"}))
+        self.assertLess(PLAIN, NOW)
+        self.assertEqual(main("doctor", "--check", "--vault", str(self.v))[0], 0, "nothing in it needs the newer schema")
+        write(self.v, kitlib.CONFIG_REL, "layout:\n  people: 05-people\n")
+        self.assertEqual(main("todos", "--vault", str(self.v))[0], 0)
+        code, out, _ = main("doctor", "--check", "--vault", str(self.v))
         self.assertEqual(code, 1)
-        self.assertIn("a migration is pending", out)
+        self.assertIn("needs schema 3, and the vault is at 2", out)
+        self.assertEqual(main("config", "migrate", "--apply", "--vault", str(self.v))[0], 0)
+        self.assertEqual(kitlib.vault_schema(self.v).number, 3)
+        self.assertEqual(main("doctor", "--check", "--vault", str(self.v))[0], 0)
+        self.assertIn("nothing to do", main("config", "migrate", "--apply", "--vault", str(self.v))[1])
 
 
 class EveryCommand(_Vault):
@@ -300,7 +305,7 @@ class WhoWritesIt(_Vault):
         target = self.v.parent / "new"
         code, _, err = main("init", "--target", str(target), "--no-qmd")
         self.assertEqual(code, 0, err)
-        self.assertEqual(self.recorded(target), {"schema": NOW, "kit": kitlib.KIT_VERSION})
+        self.assertEqual(self.recorded(target), {"schema": PLAIN, "kit": kitlib.KIT_VERSION})
         self.assertEqual(main("doctor", "--check", "--vault", str(target))[0], 0)
 
     def test_init_force_refuses_a_vault_it_does_not_know_and_keeps_an_older_number(self):
@@ -317,9 +322,9 @@ class WhoWritesIt(_Vault):
         self.assertNotIn("config migrate", main(*argv)[2], "a newer vault is not this kit's to migrate")
         (self.v / kitlib.LEGACY_CONFIG_REL).unlink()
         (self.v / LOCK).unlink()
-        with mock.patch.object(kitlib, "SCHEMA_VERSION", NOW + 1):
-            self.assertEqual(main(*argv)[0], 0)
-        self.assertEqual(self.recorded(self.v)["schema"], kitlib.UNRECORDED_SCHEMA, "copying files over a vault is no migration")
+        write(self.v, kitlib.CONFIG_REL, "layout:\n  people: 05-people\n")
+        self.assertEqual(main(*argv)[0], 0)
+        self.assertEqual(self.recorded(self.v)["schema"], PLAIN, "copying files over a vault is no migration")
 
     def test_migrate_records_it_once(self):
         write(self.v, kitlib.LEGACY_CONFIG_REL, CONFIG)
@@ -477,7 +482,7 @@ class DoctorCheck(_Vault):
             return out
         self.assertRegex(rows(), r"(?m)^schema +ok — schema 2, inferred")
         self.lock(FITS)
-        self.assertRegex(rows(), r"(?m)^schema +ok — schema 2, written by kit 0\.4\.0")
+        self.assertRegex(rows(), r"(?m)^schema +ok — schema 3, written by kit 0\.4\.0")
         self.lock(NEWER)
         self.assertRegex(rows(), r"(?m)^schema +FAIL: .*upgrade the kit")
         self.assertRegex(rows(), r"(?m)^kit config +not judged")

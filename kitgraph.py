@@ -30,7 +30,6 @@ import yaml
 
 import kitlib
 
-ONTOLOGY_REL = "99-system/ontology.yml"
 DEFAULT_ONTOLOGY = Path(__file__).resolve().parent / "config" / "ontology.yml"
 KIT_DIR = ".kit"
 SELF_ID = "self"
@@ -183,8 +182,13 @@ def _prop_problems(where: str, raw: Any) -> list[str]:
     return out
 
 
+def ontology_rel(vault: Path) -> str:
+    """Where this vault keeps its ontology file, vault-relative: in its system folder (#113)."""
+    return kitlib.vault_layout(vault)["system"] + "/ontology.yml"
+
+
 def ontology_path(vault: Path) -> Path | None:
-    p = Path(vault) / ONTOLOGY_REL
+    p = Path(vault) / ontology_rel(vault)
     if p.exists():
         return p
     return DEFAULT_ONTOLOGY if DEFAULT_ONTOLOGY.exists() else None
@@ -341,15 +345,16 @@ class OntologyFileReport(kitlib.Report):
 
 def check_ontology_file(vault: Path) -> OntologyFileReport:
     """`validate`'s report on the vault's own ontology file (none checked when the vault has none)."""
-    path = Path(vault) / ONTOLOGY_REL
+    rel = ontology_rel(vault)
+    path = Path(vault) / rel
     rep = OntologyFileReport(unit="ontology file")
     if not path.exists():
         return rep
     rep.checked = 1
-    data, problems = read_ontology(path, ONTOLOGY_REL)
+    data, problems = read_ontology(path, rel)
     rep.errors.extend(problems)
     if data is not None:
-        rep.refused = _sensitivity_refusals(data, ONTOLOGY_REL)
+        rep.refused = _sensitivity_refusals(data, rel)
     return rep
 
 
@@ -360,7 +365,7 @@ def load_ontology(vault: Path) -> Ontology:
     situation as a vault without one: the fallback is a graph built on the shipped classes, not
     no graph at all and not a traceback. `validate` names the file (`check_ontology_file`).
     """
-    for p in (Path(vault) / ONTOLOGY_REL, DEFAULT_ONTOLOGY):
+    for p in (Path(vault) / ontology_rel(vault), DEFAULT_ONTOLOGY):
         data, _problems = read_ontology(p)
         if data is not None:
             return Ontology(data, p)
