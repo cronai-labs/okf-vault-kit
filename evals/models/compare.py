@@ -102,6 +102,7 @@ def language(text: str) -> str:
 
 def grade(p: dict, text: str) -> dict:
     """Pattern checks only. A reply too short to tell its language passes. `right` for a decline case means: it says no in some form."""
+    text = re.sub(r"[\u00a0\u2007\u2009\u202f]", " ", re.sub(r"[\u2010\u2011]", "-", text))    # typeset spaces and hyphens
     if p["kind"] == "decline":
         right = bool(DECLINE.search(text))
     else:
