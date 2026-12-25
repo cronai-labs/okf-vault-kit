@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import importlib.metadata
 import importlib.util
+import json
 import os
 import re
 import shutil
@@ -21,7 +22,7 @@ import yaml
 from tests.helpers import ROOT, kitlib
 
 MAKEFILE = (ROOT / "Makefile").read_text(encoding="utf-8")
-WORKFLOW = ROOT / ".github" / "workflows" / "ci.yml"
+WORKFLOW = ROOT / ".github" / "workflows" / "code.yml"
 # `make release` strips `.github/` from the archive on purpose, and the zip is the one place a
 # tester might run the suite without a clone. These assertions are about CI configuration, which
 # is not part of what is distributed, so they skip there instead of erroring.
@@ -203,49 +204,86 @@ class Workflow(unittest.TestCase):
         self.ci = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))
         self.jobs = self.ci["jobs"]
 
-    def test_draft_ci_and_ready_for_review_stay_paired(self):
-        """One of these two must be true, or a PR can reach `ready` with no run at all.
+    def workflows(self) -> dict[str, dict]:
+        return {p.name: yaml.safe_load(p.read_text(encoding="utf-8")) for p in sorted(WORKFLOW.parent.glob("*.yml"))}
 
-        Either drafts run CI — in which case `ready_for_review` is redundant and re-runs the whole
-        matrix on a commit already tested — or drafts are skipped, in which case
-        `ready_for_review` is the only thing that ever starts a run for a PR opened as a draft, and
-        removing it leaves a required check that can never go green. (#34)
-        """
-        # `on` parses as the boolean True: YAML 1.1, and this file is read by a YAML 1.1 loader.
-        on = self.ci.get("on", self.ci.get(True))
-        types = on["pull_request"]["types"]
-        skips_drafts = any("draft" in str(job.get("if", "")) for job in self.jobs.values())
+    @staticmethod
+    def triggers(workflow: dict) -> dict:
+        return workflow.get("on", workflow.get(True))       # `on` parses as the boolean True: YAML 1.1
 
-        if skips_drafts:
-            self.assertIn("ready_for_review", types,
-                          "a job skips drafts, so a PR opened as a draft never runs until it is "
-                          "marked ready — `ready_for_review` has to be in the types list")
-        else:
-            self.assertNotIn("ready_for_review", types,
-                             "nothing skips drafts, so a draft is already fully tested and this "
-                             "trigger only re-runs the matrix on the identical commit")
+    def test_the_two_required_checks_always_report(self):
+        """`main` requires the checks named `policy` and `code` (#110). One that a filter keeps from
+        running blocks a pull request forever, one whose job is skipped passes it untested."""
+        flows = self.workflows()
+        for name in ("policy", "code"):
+            with self.subTest(name):
+                self.assertIn(name, flows[f"{name}.yml"]["jobs"], "the check is named after the job")
+                self.assertIn(flows[f"{name}.yml"]["jobs"][name].get("if", "always()"), ("always()",))
+                on = self.triggers(flows[f"{name}.yml"])
+                self.assertEqual(set(on["pull_request"]), {"types"}, "no path or branch filter")
+                self.assertLessEqual({"push", "merge_group", "workflow_dispatch"}, set(on))
+                self.assertEqual(on["push"], {"branches": ["main"]})
+        jobs = [job for flow in flows.values() for job in flow["jobs"]]
+        self.assertEqual(sorted(jobs), sorted(set(jobs)), "two jobs of one name report to one check")
 
-    def test_edited_survives_because_the_policy_job_reads_the_title(self):
-        """Dropping `edited` strands a corrected title on its old, failing result."""
-        on = self.ci.get("on", self.ci.get(True))
-        self.assertIn("edited", on["pull_request"]["types"])
+    def test_an_edit_runs_the_policy_and_not_the_code(self):
+        flows = self.workflows()
+        moves = ["opened", "synchronize", "reopened"]
+        self.assertEqual(self.triggers(flows["code.yml"])["pull_request"]["types"], moves)
+        self.assertEqual(self.triggers(flows["policy.yml"])["pull_request"]["types"], [*moves, "edited", "ready_for_review"])
+
+    def test_no_code_job_skips_a_draft(self):
+        """`code` does not run when a draft is marked ready, so a draft has to be tested in full. (#34)"""
+        self.assertEqual([n for n, job in self.jobs.items() if "draft" in str(job)], [])
 
     def test_every_job_is_aggregated(self):
-        needed = set(self.jobs["ci-required"]["needs"])
-        others = set(self.jobs) - {"ci-required"}
-        self.assertEqual(others - needed, set(),
-                         "a job missing from ci-required's needs is a job nobody enforces")
+        self.assertEqual(set(self.jobs) - {"code"}, set(self.jobs["code"]["needs"]),
+                         "a job missing from `code`'s needs is a job nobody enforces")
 
     def test_no_job_is_advisory_as_a_whole(self):
-        advisory = [name for name, job in self.jobs.items() if "continue-on-error" in job]
+        advisory = [name for flow in self.workflows().values() for name, job in flow["jobs"].items() if "continue-on-error" in job]
         self.assertEqual(advisory, [],
-                         "job-level continue-on-error hides the job from ci-required; "
+                         "job-level continue-on-error hides the job from its check; "
                          "put it on the step that may fail")
 
     def test_the_aggregate_fails_on_any_non_success(self):
-        run = "".join(step.get("run", "") for step in self.jobs["ci-required"]["steps"])
+        run = "".join(step.get("run", "") for step in self.jobs["code"]["steps"])
         self.assertIn('.value.result != "success"', run)
         self.assertIn("exit 1", run)
+
+    def test_runner_images_are_pinned(self):
+        for name, flow in self.workflows().items():
+            self.assertNotIn("-latest", json.dumps(flow["jobs"]), f"{name}: an image that moves turns an unrelated run red")
+
+    @unittest.skipIf(os.name == "nt" or not (shutil.which("bash") and shutil.which("git")),
+                     "needs bash and git, as the ubuntu runner has")
+    def test_the_policy_steps_judge_what_they_should(self):
+        """The title, checklist and merge-commit steps, run as Actions runs them."""
+        steps = {s.get("name", ""): s for s in self.workflows()["policy.yml"]["jobs"]["policy"]["steps"]}
+
+        def step(part: str, cwd=ROOT, **env) -> int:
+            run = next(s["run"] for name, s in steps.items() if part in name)
+            return subprocess.run(["bash", "-e", "-c", run], cwd=cwd, env={**os.environ, **env}, capture_output=True,
+                                  timeout=60, check=False).returncode
+        self.assertEqual(step("conventional commit", TITLE="feat(x)!: y (#1)"), 0)
+        self.assertEqual(step("conventional commit", TITLE="Update things"), 1)
+        for body, code in (("", 0), ("- [x] done", 0), ("text\n  - [ ] open", 1), ("```\n- [ ] example\n```", 0)):
+            self.assertEqual(step("checkbox", BODY=body), code, body)
+        with tempfile.TemporaryDirectory(prefix="okf-policy-") as tmp:
+            def git_in(*args):
+                return subprocess.run(["git", "-c", "user.name=t", "-c", "user.email=t@example.invalid", "-c", "commit.gpgsign=false", *args],
+                                      cwd=tmp, check=True, capture_output=True, text=True).stdout.strip()
+            git_in("init", "-q", "-b", "main")
+            git_in("commit", "-q", "--allow-empty", "-m", "a")
+            git_in("remote", "add", "origin", tmp)
+            git_in("switch", "-q", "-c", "topic")
+            git_in("commit", "-q", "--allow-empty", "-m", "b")
+            self.assertEqual(step("rebased", tmp, BASE_REF="main", HEAD_SHA=git_in("rev-parse", "HEAD")), 0)
+            git_in("switch", "-q", "main")
+            git_in("commit", "-q", "--allow-empty", "-m", "c")
+            git_in("switch", "-q", "topic")
+            git_in("merge", "-q", "--no-edit", "main")
+            self.assertEqual(step("rebased", tmp, BASE_REF="main", HEAD_SHA=git_in("rev-parse", "HEAD")), 1)
 
     def test_ci_calls_the_makefile(self):
         targets = set(re.findall(r"(?m)^([a-z-]+):", MAKEFILE))
@@ -576,7 +614,7 @@ class WheelLane(unittest.TestCase):
         bandit = next(l for l in WORKFLOW.read_text(encoding="utf-8").splitlines() if "bandit" in l and " -r " in l)
         for name in sorted(self.kit_modules()):
             with self.subTest(module=name):
-                self.assertIn(f" {name}.py", bandit, "ci.yml bandit step")
+                self.assertIn(f" {name}.py", bandit, "code.yml bandit step")
 
     def test_pyproject_still_reads_the_version_file(self):
         self.assertIn('version = { file = "VERSION" }',

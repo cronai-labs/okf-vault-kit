@@ -1,35 +1,34 @@
-name: ci
+name: code
 
+# Every gate of the code. Its job `code` is one of the two checks `main` requires; the other is
+# policy.yml's `policy`, which reads the pull request itself. Two workflows, not one, so that an
+# edited title or description runs one short job instead of the whole matrix, and leaves `code` as
+# its last run on the commit reported it (#110).
+#
 # `push` is restricted to main. A branch in this repository raises BOTH a push and a
 # pull_request event, so an unrestricted `push` ran every job twice for every commit on
 # every pull request -- measured across eleven commits, each one ran the full matrix,
 # megalinter, security and release twice. Branch work is covered by pull_request; main is
 # covered by push, which is what the release workflow and the required check hang off.
+#
+# No path or branch filter on pull_request: a required check that does not run blocks the pull
+# request forever, and the layers of a stack target each other, not main.
 on:
   push:
     branches: [main]
   pull_request:
-    # `edited` is NOT in the default set ([opened, synchronize, reopened]), and the
-    # policy job below reads the pull request title. Without it a title corrected
-    # after opening keeps its failing result forever, because nothing re-runs the
-    # check -- a required check that can never go green is worse than no check. The
-    # cost is a re-run when a title or body is edited; the concurrency group above
-    # cancels the superseded one.
-    #
-    # `ready_for_review` is deliberately absent. Nothing here skips drafts, so a draft
-    # is already fully tested and marking it ready would re-run the whole matrix on
-    # the identical commit. That holds ONLY while drafts run CI: add a draft skip and
-    # a PR opened as a draft would never run at all, so `ready_for_review` has to come
-    # back with it. test_release.py asserts that pairing rather than trusting this
-    # comment to be read.
-    types: [opened, synchronize, reopened, edited]
+    # Only what moves the head commit. `edited` and `ready_for_review` leave it as it was, and
+    # drafts run in full, so there is nothing new to test on either. tests/test_release.py holds
+    # both workflows to this.
+    types: [opened, synchronize, reopened]
+  merge_group:
   workflow_dispatch:
 
-# A new push to the same branch makes the previous run's answer irrelevant. main is exempt:
-# its runs are what `ci-required` and the release path attest to, so they must all complete.
+# A new push to the same pull request makes the previous run's answer irrelevant. main is exempt:
+# its runs are what the release path attests to, so they must all complete.
 concurrency:
-  group: ci-${{ github.ref }}
-  cancel-in-progress: ${{ github.ref != 'refs/heads/main' }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 # Read-only by default. A job that needs more declares its own block, which replaces this one
 # entirely, so it must list contents: read again.
@@ -86,85 +85,6 @@ jobs:
           bun install -g @tobilu/qmd@2.9.0
           qmd doctor
       - run: make test-qmd PY=3.12
-
-  # Conventional Commits are enforced on the PR title, because that is what a squash merge
-  # writes as the subject — and the subject is what decides whether users get a release at all.
-  # GitHub appends " (#123)" to it, so the pattern has to tolerate that suffix.
-  # The job also blocks tool and model attribution in the PR's commits and body.
-  policy:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    # contents: read for the checkout (a job-level block replaces the workflow's);
-    # pull-requests: read lets the attribution check list the PR's commits.
-    permissions:
-      contents: read
-      pull-requests: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
-        with: { persist-credentials: false }
-      - name: the pull request title is a conventional commit
-        if: github.event_name == 'pull_request'
-        env:
-          TITLE: ${{ github.event.pull_request.title }}
-        run: |
-          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
-          if printf '%s' "$TITLE" | grep -qE "$pattern"; then
-            echo "ok: $TITLE"
-          else
-            echo "PR title is not a conventional commit: $TITLE"
-            echo "expected e.g. 'fix(bridge): stop the policy layer failing open'"
-            exit 1
-          fi
-      - name: no tool or model attribution
-        # Owner rule: no AI co-author trailer and no "Generated with" line.
-        # A branch commit's trailer or the PR body can reach main through the
-        # squash. Commits come from the API, so no checkout is needed.
-        if: github.event_name == 'pull_request'
-        env:
-          GH_TOKEN: ${{ github.token }}
-          REPO: ${{ github.repository }}
-          PR: ${{ github.event.pull_request.number }}
-          BODY: ${{ github.event.pull_request.body }}
-        run: |
-          tools='claude|anthropic|copilot|openai|chatgpt|codex|gemini|cursor|aider|windsurf|devin'
-          pattern="^[[:space:]]*(co-authored-by:.*($tools)|.*generated (with|by) \\[?($tools))"
-          # Captured first, so a failed API call fails the step instead of
-          # leaving nothing to check.
-          commits="$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
-            --jq '.[] | "\(.sha[0:7])\t\(.commit.message | @base64)"')"
-          hits=""
-          while IFS=$'\t' read -r sha msg; do
-            [ -n "$sha" ] || continue
-            m="$(printf '%s' "$msg" | base64 -d | grep -inE "$pattern" || true)"
-            if [ -n "$m" ]; then hits="${hits}commit ${sha}: ${m}"$'\n'; fi
-          done <<< "$commits"
-          # Fenced code blocks are blanked so a quoted example does not count.
-          b="$(printf '%s' "$BODY" \
-            | awk '/^[[:space:]]*```/ { f = !f; print ""; next } f { print ""; next } { print }' \
-            | grep -inE "$pattern" || true)"
-          if [ -n "$b" ]; then hits="${hits}PR body: ${b}"$'\n'; fi
-          if [ -n "$hits" ]; then
-            echo "::error::Tool or model attribution found:"
-            printf '%s' "$hits"
-            echo "Reword the commits (git rebase -i, then git push --force-with-lease) and edit the PR body."
-            exit 1
-          fi
-          echo "ok: no tool or model attribution"
-      - if: github.event_name != 'pull_request'
-        run: echo "not a pull request; the title policy applies at the PR"
-      # On every event: a tag or branch ref can be moved under us, a commit SHA cannot.
-      # Local actions (`uses: ./…`) are part of this commit and need no pin.
-      - name: Actions are pinned to a full commit SHA
-        run: |
-          unpinned="$(grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows \
-            | grep -vE 'uses:[[:space:]]*\./' \
-            | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)"
-          if [ -n "$unpinned" ]; then
-            echo "::error::Actions must be pinned to a 40-character commit SHA:"
-            echo "$unpinned"
-            exit 1
-          fi
-          echo "ok: every uses: is SHA-pinned"
 
   # CodeQL is not run here: the repository's code-scanning default setup runs it, and running
   # it here as well would analyse the same code twice.
@@ -260,7 +180,7 @@ jobs:
           test ! -d "unpacked/okf-vault-kit-$v/.github"
           cd dist && shasum -a 256 -c "okf-vault-kit-$v.zip.sha256"
 
-  # One required check for the ruleset to point at. A matrix job cannot be required directly:
+  # The one check of this workflow for the ruleset to point at. A matrix job cannot be required directly:
   # its check names embed the OS and Python version, so adding a row would silently stop being
   # enforced.
   #
@@ -268,8 +188,9 @@ jobs:
   # unless all of them report success. A job missing from `needs` is a job nobody enforces — add
   # it here when you add it above. Advisory behaviour belongs on a step (`continue-on-error` on
   # that step), never on a whole job, which would hide it from this check.
-  ci-required:
-    needs: [offline, qmd-e2e, policy, security, megalinter, release]
+  code:
+    needs: [offline, qmd-e2e, security, megalinter, release]
+    # Always runs, and so always gives a verdict: skipped, it would report success untested.
     if: always()
     runs-on: ubuntu-24.04
     timeout-minutes: 5

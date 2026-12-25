@@ -77,7 +77,7 @@ python mcp/vault_bridge.py --backend fs --vault ./vault --selftest
 uv run kit.py index --vault ./vault && uv run kit.py validate --vault ./vault --strict
 ```
 
-Neither needs the app running, so this works over SSH or in CI. The GitHub Actions workflow in `.github/workflows/ci.yml` does exactly this on macOS, Windows and Linux.
+Neither needs the app running, so this works over SSH or in CI. The GitHub Actions workflow in `.github/workflows/code.yml` does exactly this on macOS, Windows and Linux.
 
 ## 9. Reconcile after a busy week
 

@@ -51,7 +51,7 @@ assert things about CI and the git checkout and skip cleanly when run from it.
 | `scripts/` | `install-macos.sh`, `install-windows.ps1`, `install-wsl.sh` |
 | `config/` | qmd `index.yml` starter, LM Studio `mcp.json` example and system prompt |
 | `tests/` | `unittest`/pytest suite: structure, OKF, links, CLI, bridge, docs; qmd and LLM e2e tests that skip cleanly when the tool or endpoint is absent |
-| `.github/workflows/ci.yml` | ubuntu / macos / windows matrix |
+| `.github/workflows/code.yml` · `policy.yml` | the two checks a pull request needs: the code on ubuntu / macos / windows, and the pull request itself |
 
 ## Documentation
 
