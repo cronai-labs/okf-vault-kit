@@ -17,6 +17,8 @@ The vault is a directory of Markdown files with YAML frontmatter. Obsidian rende
 
 ## Folders
 
+These are the names `init` gives. The kit goes by what a folder is for, so you may rename one if you [say so in the config](tools.md#folder-roles-your-own-folder-names); renaming it does not rewrite the links to it.
+
 ```text
 00-home/       home · dashboard · inbox · priorities · open-actions · bases/*.base
 01-journal/    daily/YYYY/MM/ · weekly/ · monthly/YYYY-MM.md · quarterly/

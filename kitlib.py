@@ -11,6 +11,7 @@ Responsibilities:
 from __future__ import annotations
 
 import datetime
+import difflib
 import hashlib
 import importlib.metadata
 import json
@@ -22,7 +23,7 @@ import sys
 import unicodedata
 import urllib.parse
 from collections.abc import Iterable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from pathlib import Path, PurePosixPath
 from typing import Any
 
@@ -830,9 +831,12 @@ def config_notice(root: Path) -> str | None:
 # One number for everything the kit reads or writes in a vault: the config, the layout, frontmatter
 # rules, managed files, and what `.kit/` holds that is not rebuilt on demand. It rises in the release
 # that changes any of them. 1: the config at `.kit/config.yml` (kits up to 0.3, which record nothing);
-# 2: the config at the vault root (#135). A bridge of another kit version is judged by reading this
+# 2: the config at the vault root (#135); 3: a `layout:` block in it (#113), which a kit up to 0.4 ignores,
+# so it would leave a renamed people folder writable. A vault needs 3 only once it has the block
+# (`schema_needed`). A bridge of another kit version is judged by reading this
 # line as text (`kit.py doctor --check`), so it stays a plain integer on a line of its own.
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
+LAYOUT_SCHEMA = 3
 OLDEST_READABLE_SCHEMA = 2      # below it, reading would be unsafe: refused until migrated
 UNRECORDED_SCHEMA = 2           # the newest schema a vault without a lock file can be at; never raised
 LOCK_REL = ".okf-vault-kit.lock"
@@ -852,10 +856,6 @@ class VaultSchema:
     def unknown(self) -> bool:
         """Newer than this kit, or not readable: no migration of this kit may touch the vault either."""
         return self.number is None or self.number > SCHEMA_VERSION
-
-    @property
-    def pending(self) -> bool:
-        return self.number is not None and self.number < SCHEMA_VERSION
 
 
 _LOCK_CACHE: dict[str, tuple[bytes, tuple[int, str] | None]] = {}
@@ -951,6 +951,27 @@ def vault_schema(root: Path) -> VaultSchema:
     return VaultSchema(number, True, kit, error)
 
 
+def schema_needed(root: Path) -> int:
+    """The lowest schema that says what this vault holds: a kit that knows less would misread it.
+
+    Not simply this kit's own number: a vault without anything new needs no migration, and stays usable
+    by the kit on another machine that is one release behind.
+    """
+    try:
+        return LAYOUT_SCHEMA if confidentiality_policy(root).layout else UNRECORDED_SCHEMA
+    except PolicyConfigError:
+        return UNRECORDED_SCHEMA            # reported as what it is; nothing is known about its content
+
+
+def schema_pending(root: Path) -> str | None:
+    """Why this vault's recorded schema is too low for what is in it, with the fix; else None."""
+    schema, needed = vault_schema(root), schema_needed(root)
+    if schema.error or schema.number is None or schema.number >= needed:
+        return None
+    return (f"{CONFIG_REL} has a `layout:` block, which needs schema {needed}, and the vault is at {schema.number}: a kit "
+            f"up to 0.4 would ignore the block and leave a renamed people folder writable; run `{CONFIG_MIGRATE} --apply`")
+
+
 def lock_text(root: Path, number: int) -> str:
     """The lock file's text with this schema number and kit version, other keys kept."""
     return json.dumps({**(read_lock(root) or {}), "schema": number, "kit": KIT_VERSION}, indent=2, ensure_ascii=False) + "\n"
@@ -1020,6 +1041,9 @@ class ConfidentialityPolicy:
     declared_paths: tuple[str, ...] = field(default=(), compare=False)
     open_folders: tuple[str, ...] = ()
     declared_open_folders: tuple[str, ...] = field(default=(), compare=False)
+    # The `layout:` block (#113) as (role, path) pairs. Not a confidentiality rule, but read, cached and
+    # refused with them: it decides which folders the bridge protects, so a broken block may not read as none.
+    layout: tuple[tuple[str, str], ...] = ()
 
     @classmethod
     def build(cls, folders: Iterable[str] = (), paths: Iterable[str] = (),
@@ -1168,8 +1192,9 @@ def parse_confidentiality(data: Any, rel: str = CONFIG_REL) -> ConfidentialityPo
         raise PolicyConfigError(f"{rel}: top-level key(s) {', '.join(near)} look like the confidentiality "
                                 "block but are not `confidentiality:` (lower case, with "
                                 f"{' and/or '.join(CONFIDENTIALITY_KEYS)} under it)")
+    layout = parse_layout(data, rel)
     if "confidentiality" not in data:
-        return ConfidentialityPolicy()
+        return ConfidentialityPolicy(layout=layout)
     block = data["confidentiality"]
     if not isinstance(block, dict):
         raise PolicyConfigError(f"{rel}: `confidentiality:` must be a mapping with "
@@ -1179,8 +1204,144 @@ def parse_confidentiality(data: Any, rel: str = CONFIG_REL) -> ConfidentialityPo
         raise PolicyConfigError(f"{rel}: unknown key(s) under confidentiality: {', '.join(unknown)} "
                                 f"(known: {', '.join(CONFIDENTIALITY_KEYS)})")
     folders = _policy_entries(block, "confidential_folders", rel)
-    return ConfidentialityPolicy.build(folders, _policy_entries(block, "confidential_paths", rel),
-                                       _open_entries(block, folders, rel))
+    return replace(ConfidentialityPolicy.build(folders, _policy_entries(block, "confidential_paths", rel),
+                                               _open_entries(block, folders, rel)), layout=layout)
+
+
+# ---------------------------------------------------------------- folder roles (#113)
+
+# What each folder is for, and the two names the kit knows it by. The only place either is spelt
+# (tests/test_layout.py looks for them everywhere else).
+ROLES = {role: f"{number}-{role}" if number else role for role, number in (
+    ("home", "00"), ("inbox", ""), ("journal", "01"), ("meetings", "02"), ("projects", "03"), ("areas", "04"),
+    ("people", "05"), ("decisions", "06"), ("knowledge", "07"), ("resources", "08"), ("archive", "09"),
+    ("templates", "90"), ("system", "99"))}
+# Generated or reconciled notes: the role of the folder each is in by default, and its name there.
+HUBS = {"project_hub": ("projects", "projects.md"), "decision_hub": ("decisions", "decision-log.md"),
+        "priorities": ("home", "priorities.md"), "todo_digest": ("home", "todo-digest.md")}
+PROTECTED_ROLES = ("people", "system", "templates", "archive")      # no tool of the bridge writes there by default
+
+
+def parse_layout(data: dict, rel: str = CONFIG_REL) -> tuple[tuple[str, str], ...]:
+    """The `layout:` block of a parsed config: which folder has which role, strictly. () without one."""
+    near = sorted(str(k) for k in data if k != "layout" and difflib.get_close_matches(str(k).casefold(), ["layout"], cutoff=0.8))
+    if near:
+        raise PolicyConfigError(f"{rel}: top-level key(s) {', '.join(near)} look like the folder roles but are not `layout:`")
+    if "layout" not in data:
+        return ()
+    block = data["layout"]
+    if not isinstance(block, dict) or not block:
+        raise PolicyConfigError(f"{rel}: `layout:` must be a mapping of roles to folders (people: contacts)")
+    unknown = sorted(str(k) for k in block if k not in ROLES and k not in HUBS)
+    if unknown:
+        raise PolicyConfigError(f"{rel}: unknown role(s) under layout: {', '.join(unknown)} (known: {', '.join([*ROLES, *HUBS])})")
+    out: dict[str, str] = {}
+    for role, raw in block.items():
+        where = f"{rel}: layout.{role}"
+        if not isinstance(raw, str):
+            raise PolicyConfigError(f"{where} must be a string (quote it)")
+        entry = raw.strip().replace("\\", "/")
+        parts = [x for x in entry.split("/") if x not in ("", ".")]
+        if not parts:
+            raise PolicyConfigError(f"{where} is empty or the vault root; name a folder below it")
+        if entry.startswith(("/", "~")) or re.match(r"^[A-Za-z]:", entry) or ".." in parts:
+            raise PolicyConfigError(f"{where}: {raw!r} must be a path inside the vault, without `..`")
+        if _GLOB_CHARS.intersection(entry):
+            raise PolicyConfigError(f"{where}: {raw!r} is a pattern; folder names are literal")
+        if any(p.startswith(".") or is_private_dir(p) for p in parts):
+            raise PolicyConfigError(f"{where}: {raw!r} is in a folder the kit does not read (a `.` or `_` name)")
+        if role in HUBS and not parts[-1].lower().endswith(".md"):
+            raise PolicyConfigError(f"{where}: {raw!r} must be a note, ending in .md")
+        out[role] = "/".join(parts)
+    taken: dict[str, str] = {}
+    for role, path in out.items():
+        other = taken.setdefault(_match_form(path), role)
+        if other != role:
+            raise PolicyConfigError(f"{rel}: layout.{other} and layout.{role} name the same path {path!r}")
+    return tuple(out.items())
+
+
+@dataclass(frozen=True)
+class Layout:
+    """Where each role's folder and each hub note is in one vault, as vault-relative paths."""
+    paths: dict[str, str]
+    declared: frozenset[str] = frozenset()
+
+    def __getitem__(self, role: str) -> str:
+        return self.paths[role]
+
+    def holds(self, role: str, rel: str) -> bool:
+        """Is this vault-relative path in the role's folder?"""
+        return _match_form(rel).startswith(_match_form(self.paths[role]) + "/")
+
+
+def vault_layout(root: Path | None) -> Layout:
+    """The folder of every role: the one function every reader and writer asks (#113). Never raises.
+
+    What `layout:` declares; else, for templates, the folder Obsidian's templates.json names; else the
+    numbered name, unless only the plain one is there. A config that cannot be read declares nothing here,
+    and is refused by every caller that writes or shows a note.
+    """
+    try:
+        declared = dict(confidentiality_policy(root).layout) if root is not None else {}
+    except PolicyConfigError:
+        declared = {}
+    paths = {}
+    for role, numbered in ROLES.items():
+        path = declared.get(role)
+        if path is None and role == "templates" and root is not None:
+            path = template_folder(root)[0]
+        if path is None:
+            path = role if root is not None and not (Path(root) / numbered).is_dir() and (Path(root) / role).is_dir() else numbered
+        paths[role] = path
+    for hub, (role, name) in HUBS.items():
+        paths[hub] = declared.get(hub, f"{paths[role]}/{name}")
+    return Layout(paths, frozenset(declared))
+
+
+def protected_folders(root: Path | None) -> tuple[str, ...]:
+    """The folders the bridge does not write to unless told otherwise, by role.
+
+    Both names the kit knows a role by, whichever is on disk, and the folder that has the role: a folder
+    that is not there yet must not open the other spelling. A name the vault gave to another role is not
+    this one's any more.
+    """
+    layout = vault_layout(root)
+    other = {_match_form(layout[r]) for r in layout.declared if r in ROLES and r not in PROTECTED_ROLES}
+    out = [f for role in PROTECTED_ROLES for f in (layout[role], ROLES[role], role)
+           if f == layout[role] or _match_form(f) not in other]
+    if root is not None and (obsidian := template_folder(root)[0]):
+        out.append(obsidian)
+    return tuple(dict.fromkeys(out))
+
+
+def daily_template(root: Path) -> Path:
+    """The template of a new day note: Obsidian's own setting, else `daily.md` in the templates folder."""
+    return Path(root) / obsidian_config(root, "daily-notes.json").get("template", vault_layout(root)["templates"] + "/daily.md")
+
+
+def check_layout(root: Path) -> Report:
+    """`validate`'s view of a declared layout: folders that are not there, Obsidian settings that name
+    another folder, and a recorded schema that is too low for it."""
+    rep = Report()
+    layout = vault_layout(root)
+    if not layout.declared:
+        return rep
+    rep.checked = len(layout.declared)
+    for role in layout.paths:
+        if role in layout.declared and role in ROLES and not _folder_exists(root, layout[role]):
+            rep.warnings.append(f"{CONFIG_REL}: layout.{role}: folder {layout[role]!r} does not exist in the vault — check its spelling")
+    try:
+        journal = obsidian_config(root, "daily-notes.json").get("folder") or None
+    except (OSError, ValueError, AttributeError):
+        journal = None                       # not JSON, or not an object: nothing to compare with
+    for role, setting, name in (("templates", template_folder(root)[0], "templates.json"), ("journal", journal, "daily-notes.json")):
+        if role in layout.declared and setting and _match_form(str(setting)) != _match_form(layout[role]):
+            rep.warnings.append(f"{CONFIG_REL}: layout.{role} is {layout[role]!r}, but .obsidian/{name} says {setting!r}; "
+                                "Obsidian uses its own, so make them agree")
+    if pending := schema_pending(root):
+        rep.warnings.append(pending)
+    return rep
 
 
 class _UniqueKeyLoader(yaml.SafeLoader):

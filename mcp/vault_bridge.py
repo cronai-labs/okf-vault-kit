@@ -122,17 +122,18 @@ class FsBackend:
         return cand
 
     def _resolve_template(self, template: str) -> Path:
-        """A template is a name in 90-templates, never a path to somewhere else.
+        """A template is a name in the vault's templates folder, never a path to somewhere else.
 
         `Path(a) / b` with an absolute b discards a, and `..` walks out of the folder — so an
         unchecked join here reads any .md file on the machine into a note the model can then read.
         """
         name = template.strip().replace("\\", "/")
         rel = name if name.endswith(".md") else name + ".md"
-        root = (self.vault / "90-templates").resolve()
+        folder = kitlib.vault_layout(self.vault)["templates"]
+        root = (self.vault / folder).resolve()
         tpl = (root / rel).resolve()
         if root not in tpl.parents:
-            raise BridgeError(f"template must be a name inside 90-templates: {template}")
+            raise BridgeError(f"template must be a name inside {folder}: {template}")
         if not tpl.is_file():
             raise BridgeError(f"template not found: {tpl.name}")
         return tpl
@@ -239,8 +240,7 @@ class FsBackend:
         day = day or dt.date.today()
         path = kitlib.daily_note_path(self.vault, day)
         if not path.exists():
-            cfg = kitlib.obsidian_config(self.vault, "daily-notes.json")
-            tpl = self.vault / cfg.get("template", "90-templates/daily.md")
+            tpl = kitlib.daily_template(self.vault)
             path.parent.mkdir(parents=True, exist_ok=True)
             tpl_text = kitlib.read_text(tpl) if tpl.exists() else None
             text = _render_template(tpl_text, day.isoformat(), day) if tpl_text is not None else f"# {day.isoformat()}\n"
@@ -573,7 +573,7 @@ def build_server(backend, read_only: bool = False):
 
     @mcp.tool(name="vault_list_files")
     def vault_list_files(folder: str = "") -> str:
-        """List markdown files, optionally under a folder prefix such as `03-projects`."""
+        """List markdown files, optionally only those under a folder, given as its vault-relative path."""
         return _announced(backend, "\n".join(backend.list_files(folder)))
 
     @mcp.tool(name="vault_backlinks")
@@ -612,7 +612,7 @@ def build_server(backend, read_only: bool = False):
 
     @mcp.tool(name="vault_create_note")
     def vault_create_note(name: str, content: str = "", template: str = "", overwrite: bool = False) -> str:
-        """Create a note at a vault-relative path (e.g. `02-meetings/2026-09-14-sync`). Optional template name from 90-templates (e.g. `meeting`). Fails if the note exists unless overwrite=true."""
+        """Create a note at a vault-relative path, `<folder>/<name>`, in a folder the vault has (vault_list_files shows them). Optional template: the name of a note in the templates folder (e.g. `meeting`). Fails if the note exists unless overwrite=true."""
         return backend.create_note(name, content, template or None, overwrite)
 
     @mcp.tool(name="vault_append_note")
@@ -632,7 +632,7 @@ def build_server(backend, read_only: bool = False):
 
     @mcp.tool(name="file_meeting_minutes")
     def file_meeting_minutes(text: str, title: str, date: str = "", project: str = "", people: str = "", kind: str = "project") -> str:
-        """File a pasted recap/transcript as a meeting note in 02-meetings: people and project resolved against the vault, actions (`Action:`, `TODO:`, `- [ ]`) and decisions (`Decision:`, `Agreed:`) extracted, recap kept verbatim, entry added to log.md and today's daily note. `people` is comma-separated names; date defaults to today. The result's `people` are the names the note lists; a name not linked to a note you can read is kept as written and also listed in `unresolved`."""
+        """File a pasted recap/transcript as a meeting note in the vault's meetings folder: people and project resolved against the vault, actions (`Action:`, `TODO:`, `- [ ]`) and decisions (`Decision:`, `Agreed:`) extracted, recap kept verbatim, entry added to log.md and today's daily note. `people` is comma-separated names; date defaults to today. The result's `people` are the names the note lists; a name not linked to a note you can read is kept as written and also listed in `unresolved`."""
         return json.dumps(backend.file_minutes(text, title, date, project, people, kind), ensure_ascii=False)
 
     return mcp
@@ -672,7 +672,8 @@ def main(argv=None) -> int:
     pol = ap.add_argument_group("access control")
     pol.add_argument("--read-only", action="store_true", help="register only read tools")
     pol.add_argument("--deny-write", help="comma-separated folder prefixes model-chosen writes may never touch "
-                                          f"(default: {','.join(bridge_policy.DEFAULT_DENY_WRITE)}); "
+                                          f"(default: {','.join(bridge_policy.DEFAULT_DENY_WRITE)}; a `layout:` block "
+                                          f"in {kitlib.CONFIG_REL} adds the folders it gives those roles); "
                                           "file_meeting_minutes still appends its one-line provenance entry to log.md, which is how a vault records that a tool wrote something")
     pol.add_argument("--allow-write", help="comma-separated folder prefixes that are the only writable ones")
     pol.add_argument("--show-confidential", action="store_true", help="expose notes with sensitivity: confidential, and files a confidential folder, path rule or "
@@ -692,7 +693,7 @@ def main(argv=None) -> int:
         sys.exit("confidential hiding needs the vault: add --vault <path> (or pass --show-confidential to run without it)")
     backend = bridge_policy.Guarded(raw, policy, vault)
     if args.selftest:
-        print("policy:", policy.describe())
+        print("policy:", policy.describe(vault))
         try:
             return selftest(backend)
         except REFUSALS as exc:
@@ -701,7 +702,7 @@ def main(argv=None) -> int:
         server = build_server(backend, read_only=policy.read_only)
     except ImportError as exc:
         sys.exit(_sdk_hint(exc))
-    print(f"policy: {policy.describe()}", file=sys.stderr)
+    print(f"policy: {policy.describe(vault)}", file=sys.stderr)
     # Served all the same: every tool then answers with the reason, which a client shows its user, while
     # a bridge that exits is only a line in a log.
     refusal = kitlib.vault_schema(vault).error if vault else None

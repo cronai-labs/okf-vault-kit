@@ -136,13 +136,13 @@ def _qmd() -> str | None:
 
 # ---------------------------------------------------------------- doctor
 
-def _schema_row(schema: kitlib.VaultSchema, moved: bool) -> str:
+def _schema_row(schema: kitlib.VaultSchema, moved: bool, pending: str | None = None) -> str:
     if schema.error and not moved:
         return f"FAIL: {schema.error} — every command refuses this vault until then"
     if moved:
         return "FAIL: the kit config is at its old place, which is schema 1 (see kit config)"
-    if schema.pending:
-        return f"warning: schema {schema.number}, this kit's is {kitlib.SCHEMA_VERSION}: a migration is pending"
+    if pending:
+        return f"WARNING: {pending}"
     if not schema.recorded:
         return (f"ok — schema {schema.number}, inferred: there is no {kitlib.LOCK_REL} "
                 f"(`{kitlib.CONFIG_MIGRATE} --apply` writes it)")
@@ -242,8 +242,8 @@ def _doctor_check(args) -> int:
     if schema.error:
         problems.append(schema.error)         # a kit that does not know the formats does not judge them
     else:
-        if schema.pending:
-            problems.append(f"schema {schema.number}, this kit's is {kitlib.SCHEMA_VERSION}: a migration is pending")
+        if pending := kitlib.schema_pending(vault):
+            problems.append(pending)
         okf = kitlib.validate_okf(vault)
         checked = okf.checked
         fails = _validate_failures(vault, okf, kitgraph.check_ontology_file(vault))
@@ -254,7 +254,7 @@ def _doctor_check(args) -> int:
         if fails.conformance:
             problems.append(f"{len(okf.errors)} OKF conformance error(s) (`kit.py validate` lists them)")
         if fails.security:
-            problems.append(f"{kitgraph.ONTOLOGY_REL} has an alias of `sensitivity`, which every reader ignores "
+            problems.append(f"{kitgraph.ontology_rel(vault)} has an alias of `sensitivity`, which every reader ignores "
                             "(`kit.py validate` names it)")
         settings = "ok" if fails.config else kitagent.doctor_row(vault)[1]
         if settings not in ("ok", "-"):
@@ -342,7 +342,8 @@ def cmd_doctor(args) -> int:
     vault = vault_for_cfg
     if vault.exists():
         schema = kitlib.vault_schema(vault)
-        rows.append(("schema", "-", _schema_row(schema, schema.error is not None and schema.error == kitlib.config_moved(vault))))
+        rows.append(("schema", "-", _schema_row(schema, schema.error is not None and schema.error == kitlib.config_moved(vault),
+                                                kitlib.schema_pending(vault))))
         rows += [("registered bridge", "-", f"WARNING: {p}") for p in _registered_bridges(vault)[0]]
         # No paths from inside the vault in this row: the report goes out, and the paths are confidential.
         where, state = kitagent.doctor_row(vault)
@@ -605,8 +606,9 @@ def cmd_init(args) -> int:
     _write_kit_config(target, collection)
     if not schema.recorded:
         # Files --force copies over an older vault do not migrate it, so that vault keeps the schema it had.
-        _record_schema(target, kitlib.SCHEMA_VERSION if fresh else schema.number)
+        _record_schema(target, kitlib.schema_needed(target) if fresh else schema.number)
     print(f"vault ready: {target}")
+    layout = kitlib.vault_layout(target)
     qmd = None if args.no_qmd else _qmd()
     if qmd:
         name = collection
@@ -624,11 +626,11 @@ def cmd_init(args) -> int:
             print(f"qmd collection '{name}' registered — run `qmd embed` to enable semantic search")
             print("  the whole vault is indexed, templates and archive included — `qmd collection add` takes no "
                   "ignore list. To match config/qmd/index.example.yml, put this under the collection in qmd's "
-                  "index.yml: ignore: [\".obsidian/**\", \"09-archive/**\", \"90-templates/**\"]")
+                  f"index.yml: ignore: [\".obsidian/**\", \"{layout['archive']}/**\", \"{layout['templates']}/**\"]")
     else:
         print(f'next: install qmd (docs/tools.md) and run `qmd collection add "{target}" '
               f'--name {collection} --mask "{QMD_MASK}"`')
-    print("open the folder as a vault in Obsidian and read 99-system/getting-started.md")
+    print(f"open the folder as a vault in Obsidian and read {layout['system']}/getting-started.md")
     return 0
 
 
@@ -675,7 +677,7 @@ def _fix_aliases(vault: Path, apply: bool) -> int:
     so a second run finds nothing and touches nothing. A refused note, or one that cannot be
     written, fails the run (exit 1) and the other notes are still renamed.
     """
-    data, problems = kitgraph.read_ontology(vault / kitgraph.ONTOLOGY_REL, kitgraph.ONTOLOGY_REL)
+    data, problems = kitgraph.read_ontology(vault / kitgraph.ontology_rel(vault), kitgraph.ontology_rel(vault))
     if data is None and problems:
         # The readers fall back to the kit's own ontology; its alias table is not the one this
         # vault declared, so nothing is renamed on it.
@@ -749,11 +751,16 @@ def cmd_validate(args) -> int:
         print(f"== Confidentiality: floors, path rules and open folders in {kitlib.config_rel(vault)} ==")
         print(floors.render())
     hygiene.append(floors)
+    roles = kitlib.check_layout(vault)
+    if roles.checked:
+        print(f"== Folder roles: layout in {kitlib.CONFIG_REL} ==")
+        print(roles.render())
+        hygiene.append(roles)
     # The file itself, whenever the vault has one, `--no-ontology` or not: the graph, `reconcile`
     # and the bridge apply it regardless, so a misplaced block or a refused alias is never unseen.
     onto_file = kitgraph.check_ontology_file(vault)
     if onto_file.checked:
-        print(f"== Ontology file: {kitgraph.ONTOLOGY_REL} ==")
+        print(f"== Ontology file: {kitgraph.ontology_rel(vault)} ==")
         print(onto_file.render())
         hygiene.append(onto_file)
     use_onto =not args.no_ontology and (args.ontology or kitgraph.ontology_path(vault) is not None)
@@ -780,7 +787,7 @@ def cmd_validate(args) -> int:
                       or bool(okf.warnings)
                       or len(onto_file.errors) > len(onto_file.refused) or bool(onto_file.warnings))
     if security_failed:
-        print(f"\nerror: the alias of `sensitivity` in {kitgraph.ONTOLOGY_REL} (above) is ignored, since the "
+        print(f"\nerror: the alias of `sensitivity` in {kitgraph.ontology_rel(vault)} (above) is ignored, since the "
               "ontology reserves `sensitivity`: every reader judges the note's raw `sensitivity:` line instead. That is a "
               "confidentiality misconfiguration, not a style rule, so it fails `validate` with or without --strict.")
     if moved_failed:
@@ -1158,7 +1165,8 @@ def cmd_config_migrate(args) -> int:
     schema = kitlib.vault_schema(vault)
     if schema.unknown:
         return _refuse(schema.error or "")
-    record = not schema.recorded or schema.number < kitlib.UNRECORDED_SCHEMA
+    needed = kitlib.schema_needed(vault)      # of the config in force; one still at the old place is read after the move
+    record = not schema.recorded or schema.number < needed
     new, old = vault / kitlib.CONFIG_REL, vault / kitlib.LEGACY_CONFIG_REL
     has_new, has_old = kitlib._present(new), kitlib._present(old)
     move = set_aside = drop_copy = False
@@ -1217,7 +1225,7 @@ def cmd_config_migrate(args) -> int:
     if gi_note:
         lines.append(gi_note)
     if record:
-        lines.append(f"{verb('wrote', 'write')} {kitlib.LOCK_REL}: schema {kitlib.UNRECORDED_SCHEMA}, so a kit that does not "
+        lines.append(f"{verb('wrote', 'write')} {kitlib.LOCK_REL}: schema {needed}, so a kit that does not "
                      "know this vault's formats refuses it; keep it in git, and leave writing it to the kit")
     if move or drop_copy or set_aside:
         # A kit up to 0.3 reads only the old file, and with it gone applies no floors: not on a machine
@@ -1243,7 +1251,7 @@ def cmd_config_migrate(args) -> int:
         if gi_text is not None:
             kitagent.write_atomic(gi, gi_text)
         if record:
-            _record_schema(vault, kitlib.UNRECORDED_SCHEMA)
+            _record_schema(vault, kitlib.schema_needed(vault))
     except FileExistsError:
         return _refuse(f"{kitlib.CONFIG_REL} appeared while this ran; nothing was moved. Run it again")
     except OSError as exc:
@@ -1457,7 +1465,7 @@ def cmd_todos(args) -> int:
         for skip in full.skipped:
             print(f"  skipped: {skip}")
     if args.digest is not None:
-        out = kitrecon.write_digest(vault, full, args.digest or kitrecon.DIGEST)
+        out = kitrecon.write_digest(vault, full, args.digest or None)
         print(f"digest written: {out}")
     return 0
 
@@ -1978,7 +1986,7 @@ def main(argv: list[str] | None = None) -> int:
     # allow_abbrev=False: `--app` must not stand in for `--apply` on a command that writes.
     vp = p = sub.add_parser("validate", help="OKF conformance, links, ontology", allow_abbrev=False); p.add_argument("--vault"); p.add_argument("--strict", action="store_true", help="fail on this kit's own rules too — links, ontology and warnings — not only on OKF §11 conformance "
                         "and an ontology alias onto or away from `sensitivity`, which fail either way")
-    p.add_argument("--ontology", action="store_true", help="force the ontology checks (default: on when 99-system/ontology.yml exists)"); p.add_argument("--no-ontology", action="store_true")
+    p.add_argument("--ontology", action="store_true", help="force the ontology checks (default: on when the system folder has an ontology.yml)"); p.add_argument("--no-ontology", action="store_true")
     p.add_argument("--fix-aliases", action="store_true",
                    help="instead of validating, list each note whose frontmatter uses a property alias from the ontology "
                         "and the rename to its canonical name (dry run); only the key changes, and a note that sets "
@@ -1996,7 +2004,7 @@ def main(argv: list[str] | None = None) -> int:
                         help="include notes with sensitivity: confidential (left out by default, as on the bridge)")
     p = sub.add_parser("reconcile", help="hub tables vs notes; derived-state conflicts"); p.add_argument("--vault"); p.add_argument("--apply", action="store_true"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_reconcile)
     p = sub.add_parser("todos", help="surface and reconcile tasks"); p.add_argument("--vault"); p.add_argument("--json", action="store_true"); p.add_argument("--all", action="store_true", help="include done tasks in --json")
-    p.add_argument("--owner", help="only tasks with this owner — filters the summary and --json alike"); p.add_argument("--digest", nargs="?", const="", help="write the digest page (default 00-home/todo-digest.md)"); p.add_argument("--sync-done", action="store_true", help="tick open copies of tasks already ticked in another note")
+    p.add_argument("--owner", help="only tasks with this owner — filters the summary and --json alike"); p.add_argument("--digest", nargs="?", const="", help=f"write the digest page (default {kitrecon.DIGEST}, or where the vault's layout has it)"); p.add_argument("--sync-done", action="store_true", help="tick open copies of tasks already ticked in another note")
     p.add_argument("--show-confidential", action="store_true",
                    help="list tasks in notes with sensitivity: confidential (left out by default, as on the bridge)"); p.set_defaults(fn=cmd_todos)
     p = sub.add_parser("minutes", help="file a recap as a meeting note"); p.add_argument("file", help="text file or - for stdin"); p.add_argument("--title", required=True); p.add_argument("--vault"); p.add_argument("--date", type=_iso_date, help="YYYY-MM-DD (default: today)"); p.add_argument("--project"); p.add_argument("--people", help="comma-separated names")
@@ -2017,7 +2025,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--bridge-token", default=os.environ.get("KIT_BRIDGE_TOKEN", ""),
                    help="bearer token the running HTTP bridge expects (sent as an Authorization header); defaults to "
                         "KIT_BRIDGE_TOKEN — prefer the variable, a token in argv lands in shell history and `ps`")
-    p.add_argument("--bridge-flags", help="extra bridge flags for the spawned server, e.g. \"--read-only\" or \"--propose --allow-write 02-meetings,01-journal\"")
+    p.add_argument("--bridge-flags", help="extra bridge flags for the spawned server, e.g. \"--read-only\" or \"--propose --allow-write FOLDER,FOLDER\"")
     p.add_argument("--write", action="store_true"); p.set_defaults(fn=cmd_mcp_config)
     llm = sub.add_parser("llm", help="talk to the local model endpoint"); lsub = llm.add_subparsers(dest="llm_cmd", required=True)
     p = lsub.add_parser("smoke", help="list models and run a one-line completion"); p.add_argument("--base-url"); p.add_argument("--model"); p.set_defaults(fn=cmd_llm_smoke)
