@@ -4,7 +4,7 @@ Thank you for trying this. You are among the first people outside CronAI to run 
 will find things we could not. That is the point; nothing here is polished enough to be embarrassing
 about.
 
-**Version:** 0.3.0 · **MIT licensed** · notes stay on your machine
+**Version:** 0.4.0 · **MIT licensed** · notes stay on your machine
 ([why we can say that](docs/it-review.md))
 
 ## What it is
@@ -64,6 +64,27 @@ notes. A vault filled with test data tells neither of us anything.
   again, so moving to it is deliberate work, never a bot's bump.
 - Windows native is the fallback lane. If you have WSL2, use it —
   [docs/platforms/wsl2.md](docs/platforms/wsl2.md).
+
+## Upgrading from 0.3.0
+
+The kit config moved and the vault now records its schema, so 0.4.0 refuses a vault that has a config
+at the old place until you migrate it. For each vault:
+
+1. **Upgrade the kit first, on every machine that uses the vault,** and stop any running bridge. A 0.3.0
+   kit does not know confidential folders or the schema number: it keeps working on a migrated vault,
+   without the first and unstopped by the second, and no longer finds its settings.
+2. Register the new bridge: `uv run kit.py mcp-config --client lmstudio --vault ~/Notes/vault --write`
+   from the new folder, then restart the client.
+3. `uv run kit.py config migrate --vault ~/Notes/vault` shows what it would do; add `--apply` to do it.
+4. If the vault is in git, make sure its `.gitignore` has a line `.kit/`: 0.3.0 did not write one, and the
+   graph files in there hold your notes' titles. Then commit `.okf-vault-kit.yaml` and
+   `.okf-vault-kit.lock`.
+5. Write the generated files again: `index`, `reconcile --apply`, and `todos --digest` and `graph build` if
+   you use them, each with `--vault`. 0.3.0 put titles of confidential notes into them, 0.4.0 leaves them out.
+6. `uv run kit.py doctor --check --vault ~/Notes/vault` should say `healthy`.
+
+What each change means is in [docs/vault-guide.md](docs/vault-guide.md#sync-and-safety) and
+[docs/tools.md](docs/tools.md#the-vaults-schema-version-and-one-health-check).
 
 ## Telling us what happened
 

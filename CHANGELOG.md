@@ -5,6 +5,24 @@ All notable changes to OKF Vault Kit are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-25
+
+### Features
+
+- **Breaking** — **policy:** Folder floors, a confidentiality export, and Claude Code read restrictions generated from the vault (#127) ([4387a4d](https://github.com/cronai-labs/okf-vault-kit/commit/4387a4d678f2411613e106e20b32acfcd87f190f))
+- **Breaking** — **agent-settings:** Open folders, and an allow-open mode that denies the vault to Claude Code except the folders declared open (#128) ([d944f90](https://github.com/cronai-labs/okf-vault-kit/commit/d944f90c86524ac2ce1ba561509766b15c809d61))
+- **llm:** Answers come in the language of the question, and the model guide names models tested with the kit (#145) ([59b20cc](https://github.com/cronai-labs/okf-vault-kit/commit/59b20cc645bfbc45350d2d55cb460db65aa1230f))
+- **Breaking** — **config:** The kit config moves to .okf-vault-kit.yaml at the vault root, and .kit/ holds machine state only (#137) ([7bc4f2c](https://github.com/cronai-labs/okf-vault-kit/commit/7bc4f2cc30e66f84c97f5a7a6c72a782e18e0e28))
+- **Breaking** — **schema:** The vault records its schema version, the kit refuses one it does not know, and doctor --check gives one health verdict (#147) ([df3f3bd](https://github.com/cronai-labs/okf-vault-kit/commit/df3f3bdcdfee97b9336baa0b50aa7f42d60b6deb))
+
+### Bug Fixes
+
+- **Breaking** — **policy:** Keep confidential notes out of generated files, prompts and graph output (#122) ([b294b2a](https://github.com/cronai-labs/okf-vault-kit/commit/b294b2a4657760691e0e0c3cfcc6c773a884acfb))
+- **agent-settings:** Deny the vault as ./* too, so the allow-open mode holds on Linux (#129) ([b92b0bf](https://github.com/cronai-labs/okf-vault-kit/commit/b92b0bf6b35cbb2b636c7db1c2b0ba9edcd8806a))
+- **ci:** A secret scan that fails closed, a pinned qmd, a per-test timeout and parseable decision records (#130) ([9d039c0](https://github.com/cronai-labs/okf-vault-kit/commit/9d039c0c41136044038deb4f9ca140931de2c671))
+- **cli:** No writes into the sample vault, bad dates and odd YAML as findings, any URI scheme, and kitredact in the wheel (#131) ([a069695](https://github.com/cronai-labs/okf-vault-kit/commit/a06969587500ae03f4e38e40648331fb97eea3a1))
+- **init:** New vaults get a .gitignore that keeps machine state out and the policy in, and doctor checks it (#132) ([c4b9074](https://github.com/cronai-labs/okf-vault-kit/commit/c4b907447270b8f5fbba80abeff25020d53ef2ff))
+- **Breaking** — **validate:** The ontology reserves sensitivity, the ontology file is checked, aliases are named and can be fixed, and an empty vault is warned about (#133) ([cc363ca](https://github.com/cronai-labs/okf-vault-kit/commit/cc363cab49b176821d30a1470c2f8ec6cfc1e890))
 ## [0.3.0] - 2026-11-25
 
 ### Features
