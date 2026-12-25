@@ -39,9 +39,10 @@ import kitgraph
 import kitlib
 
 # The kit config is denied with the rest (#135): it holds the confidentiality floors and open
-# folders, so a model that could write it could widen what this bridge hides.
+# folders, so a model that could write it could widen what this bridge hides. So is the lock file (#146):
+# its schema number is what makes a kit that does not know the vault's formats refuse it.
 DEFAULT_DENY_WRITE = ("05-people", "99-system", "90-templates", "09-archive", ".obsidian", ".kit", kitlib.CONFIG_REL,
-                      "index.md", "log.md", "context.jsonld")
+                      kitlib.LOCK_REL, "index.md", "log.md", "context.jsonld")
 READ_TOOLS = ("read_note", "list_files", "search", "backlinks", "graph_neighbors", "graph_path", "graph_query", "graph_context", "todos")
 WRITE_TOOLS = ("create_note", "append_note", "daily_append", "set_property", "file_minutes")
 
@@ -247,6 +248,13 @@ class Guarded:
         self._writes.append(now)
 
     def _guard(self, tool: str, args: dict[str, Any], fn: Callable[[], Any]) -> Any:
+        """Run one tool call and audit it. Every tool, reads and writes alike, comes through here, so
+        this is where a vault whose schema this kit does not know is refused (#146), under
+        --show-confidential too: asked per call, so a running bridge stops when the vault is upgraded.
+        Before the audit, which is a file in that vault, in a format this kit may not know."""
+        refusal = kitlib.vault_schema(self.vault).error if self.vault else None
+        if refusal:
+            raise PolicyError(f"{tool}: {refusal} — tell the user")
         try:
             out = fn()
         except Exception as exc:

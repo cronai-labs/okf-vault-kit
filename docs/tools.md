@@ -51,14 +51,12 @@ otherwise holds machine state (the graph, the bridge's audit log, proposals, the
 manifest). It is named after the tool now, so neither the OKF format nor another tool claims the
 name, hidden so Obsidian does not list it, and at the root so `.kit/` can be ignored and denied whole.
 There is no fallback to the old place. After upgrading, a vault whose config is still at
-`.kit/config.yml` is refused until `kit.py config migrate --apply` runs: every reader treats it as a
-broken config. These name that fix: `validate`, which reports an error and exits 1, doctor's
-`kit config` row, `llm ask` and the bridge's `vault_search`, which refuse to search, and `policy export`,
-`agent-settings` and `init --force`, which refuse and write nothing. The rest (`index`, the graph,
-the bridge's other tools) hide every note and do not say why: run `validate` when a vault looks
-empty. The provider settings in the old file (`providers:`, `collection:`) are not read either. With both files present the new file is in
+`.kit/config.yml` is refused until `kit.py config migrate --apply` runs: every command and every
+bridge tool refuses it, names that fix and writes nothing ([below](#the-vaults-schema-version-and-one-health-check)),
+`validate` reports it as an error and exits 1, and `doctor` shows it in its `kit config` row. The provider settings in the old file (`providers:`, `collection:`) are not read either. With both files present the new file is in
 force, and `doctor` and `validate` say the old one is ignored. A broken `.okf-vault-kit.yaml` hides
-everything in the same way, and `validate` says what is wrong with it; the kit never passes over it to the old file.
+every note instead, and `llm ask` and the bridge's search refuse: run `validate`, which says what is
+wrong with it, when a vault looks empty. The kit never passes over it to the old file.
 `kit.py config migrate --vault ~/Notes/vault` previews the move, and `--apply` makes it: the file
 keeps its bytes, the `.kit/*` and `!.kit/config.yml` rules `init` wrote into the vault's `.gitignore`
 become one `.kit/`, and the rest of that file is left as it is. With both files present it refuses
@@ -75,6 +73,56 @@ The `llm` slot has one provider because it does not need more: LM Studio, llama.
 `llama-server`, Ollama and vLLM all speak the same API. Point `KIT_LLM_BASE_URL` at whichever you
 run. Adding a provider means adding a class to `kitproviders.py` and registering it; it does not
 mean touching `kit.py`.
+
+## The vault's schema version, and one health check
+
+A vault records which version of the kit's formats it uses in `.okf-vault-kit.lock` at its root:
+
+```json
+{
+  "schema": 2,
+  "kit": "0.4.0"
+}
+```
+
+`schema` is one number for everything the kit reads or writes in a vault: the config, the layout,
+frontmatter rules, managed files, and what `.kit/` holds that is not rebuilt on demand. It rises in the
+release that changes any of them. `kit` is the version that wrote the file, for you to read; only the
+number decides. The kit writes the file (`init`, and `config migrate --apply`, which also gives an
+older vault one; `init --force` over an older vault records the schema that vault had); do not edit it, and keep it in git, so every clone has it.
+
+| The vault's schema | What the kit does |
+|---|---|
+| the kit's own | works |
+| newer than the kit | every command and every bridge tool refuses, `--show-confidential` or not, and says to upgrade the kit |
+| older, and unsafe to read (1: the config still at `.kit/config.yml`) | refuses the same way and names the migration |
+| older, and readable | works; `doctor` says a migration is pending (no released pair of versions is in this state yet) |
+| the file is there but broken (a merge conflict, say) | refuses: restore it from git. Only if no newer kit ever wrote the vault, delete it and run `config migrate --apply` |
+| no file | works out the schema from the vault and says so in `doctor`; reading never creates the file |
+
+`validate`, `doctor` and `config migrate` run on a vault the others refuse, to say why or to repair it;
+`config migrate` still refuses one that is newer or whose lock file is broken.
+
+Two limits. A kit up to 0.3 does not know the file and is not stopped by it, so upgrade the kit on
+every machine. And if the file is deleted from a vault newer than the kit, the kit cannot tell.
+
+`kit.py doctor --check --vault ~/Notes/vault` answers one question, is this vault healthy, and exits 1
+when it is not. It fails on:
+
+- a schema that does not fit this kit, or a pending migration;
+- a kit config that is broken, still at its old place, or has an old copy beside it (which is also what
+  a `config migrate` stopped halfway leaves);
+- whatever `validate` fails on without `--strict`;
+- agent settings that drifted ([security.md](security.md#5-coding-agents-and-other-direct-readers));
+- a bridge for this vault, registered with LM Studio, Claude Desktop, Cursor, Claude Code
+  (`~/.claude.json`) or in the vault's own `.mcp.json`, from a kit that does not know the vault's schema or cannot be found. A bridge reached by
+  URL is named as not checked.
+
+What `--strict` adds, broken links included, is not part of it, and neither is whether git ignores the
+lock file, which plain `doctor` warns about. It prints counts and no path from inside the vault, needs no model endpoint, and refuses to run (exit 2)
+when no vault is named, so a hook never gets a verdict on the kit's sample. As a git hook, in
+`.git/hooks/pre-commit`: `uv run /path/to/okf-vault-kit/kit.py doctor --check --vault .` Plain `doctor`
+shows the same in rows and keeps its exit code.
 
 ## qmd — Query Markup Documents
 
@@ -153,7 +201,7 @@ It also edits frontmatter (`obsidian-cli frontmatter ...`); check `obsidian-cli 
 Both scripts carry inline dependency metadata (PEP 723), so **uv** runs them without any setup — `uv run kit.py …` — and that is what the installers and docs use. Plain `python kit.py …` works too once PyYAML (and `mcp>=2,<3` for the bridge) is installed.
 
 ```bash
-uv run kit.py doctor | init | validate | index | log | mcp-config | test
+uv run kit.py doctor [--check] | init | validate | index | log | mcp-config | test
 uv run kit.py validate --fix-aliases [--apply]                         # rename property aliases to their canonical names
 uv run kit.py llm smoke | llm ask [--graph]
 uv run kit.py graph build | export | query | neighbors | path | pack [--show-confidential]
@@ -172,7 +220,7 @@ Every vault command acts on `--vault`, else on `KIT_VAULT`, else on the kit's ow
 
 `validate` warns once per note that uses a property alias from `99-system/ontology.yml` and names the rename, for example ``rename `attendees` to `people` ``. `validate --fix-aliases` lists each such note and the renames it would make, and writes nothing; `--fix-aliases --apply` makes them. It changes only the key of the top-level frontmatter line: the value, a trailing comment, quoting, the order of keys, line endings and a byte-order mark stay as they are, and the rest of the note is untouched. A note that sets both an alias and its canonical name (`attendees` and `people`), or two aliases of one name (`assignee` and `responsible`), is refused and listed for you to merge by hand; the run then exits 1. So is a note reached through a symbolic link (the write would replace the link with a copy). An alias onto or away from `sensitivity` is never listed: the ontology reserves that name, every reader ignores such an alias and judges the line as written ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)), and plain `validate` names it. While the vault's `ontology.yml` cannot be parsed, `--fix-aliases` renames nothing, since the readers fall back to the kit's own alias table. A note that cannot be written (read-only, or locked by another program on Windows) is listed and left as it was, the others are still renamed, and the run exits 1. Notes in the template folder are left alone, as `validate` does not check them. A second run finds nothing to do and writes nothing. Value aliases (`health: amber`) are reported, not rewritten. `--apply` without `--fix-aliases` is a usage error.
 
-`policy export` and `agent-settings claude-code` turn the vault's policy into a coding agent's own read restrictions: the export lists every confidential folder, path rule and file as the vault spells them, and the generator merges matching `Read(...)` deny rules, `sandbox.filesystem.denyRead` entries and the sandbox switches into the vault's `.claude/settings.json`, and write-protects `.okf-vault-kit.yaml` and its own manifest against the agent's shell and file tools, and denies `.kit/` (machine state) whole to reads (dry run by default, `--apply` to write, `--check` for CI, `--remove` to undo, `.git` denied unless `--allow-git`). With `open_folders` declared it writes allow-open settings instead: the vault denied to the sandbox, the open folders allowed, what is confidential inside them denied one by one, and a PreToolUse guard written inline into `settings.json` that refuses the agent's file tools anywhere outside the open folders, for writes as well as reads. `kit.py doctor` reports drift, and a guard that is missing, altered or switched off. What each entry is, what it does not cover, and what was tested: [security.md §5](security.md#generated-from-the-vault-kitpy-agent-settings-claude-code) and [allow-open mode](security.md#allow-open-mode).
+`policy export` and `agent-settings claude-code` turn the vault's policy into a coding agent's own read restrictions: the export lists every confidential folder, path rule and file as the vault spells them, and the generator merges matching `Read(...)` deny rules, `sandbox.filesystem.denyRead` entries and the sandbox switches into the vault's `.claude/settings.json`, and write-protects `.okf-vault-kit.yaml`, `.okf-vault-kit.lock` and its own manifest against the agent's shell and file tools, and denies `.kit/` (machine state) whole to reads (dry run by default, `--apply` to write, `--check` for CI, `--remove` to undo, `.git` denied unless `--allow-git`). With `open_folders` declared it writes allow-open settings instead: the vault denied to the sandbox, the open folders allowed, what is confidential inside them denied one by one, and a PreToolUse guard written inline into `settings.json` that refuses the agent's file tools anywhere outside the open folders, for writes as well as reads. `kit.py doctor` reports drift, and a guard that is missing, altered or switched off. What each entry is, what it does not cover, and what was tested: [security.md §5](security.md#generated-from-the-vault-kitpy-agent-settings-claude-code) and [allow-open mode](security.md#allow-open-mode).
 
 Notes marked `sensitivity: confidential`, the files a confidential folder or path rule in `.okf-vault-kit.yaml` covers ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)), and, with `open_folders` declared, every file outside the open folders, stay out of what `kit.py` hands a model or writes to disk, as they stay out of the bridge's tools:
 

@@ -43,6 +43,10 @@ def sorted_lists(obj):
 USER_HOOK = {"matcher": "Bash", "hooks": [{"type": "command", "command": "echo user-hook"}]}
 
 
+# The two files the agent's own kit runs must read (#135, #146).
+KIT_READS = ("./.okf-vault-kit.yaml", "./.okf-vault-kit.lock")
+
+
 class _Open(_Vault):
     def setUp(self):
         super().setUp()
@@ -162,10 +166,10 @@ class Guard(_Open):
         self.assertEqual(self.code("Read", {"file_path": ".git/HEAD"}, plan=plan), 2)
         self.assertIn("Read(./.claude/**)", plan.deny)
         self.assertIn("Read(./.git/**)", plan.deny)
-        self.assertEqual(plan.allow_read, ["./04-areas", "./.okf-vault-kit.yaml"], "never re-opened to the shell")
+        self.assertEqual(plan.allow_read, ["./04-areas", *KIT_READS], "never re-opened to the shell")
         self.assertIn("./.git", self.plan(allow_git=True).allow_read)
         self.assertNotIn("./.claude", self.plan(allow_git=True).allow_read)
-        self.assertEqual(self.plan(allow_git=True).allow_read, ["./.git", "./04-areas", "./.okf-vault-kit.yaml"],
+        self.assertEqual(self.plan(allow_git=True).allow_read, ["./.git", "./04-areas", *KIT_READS],
                          "a declared-open .git is listed once")
 
     def test_allow_git_lets_git_through(self):
@@ -251,7 +255,7 @@ class AllowOpenPlan(_Open):
         # `./` denies the vault on macOS; only `./*` did on Linux (bubblewrap ignored `./`).
         self.assertEqual(plan.deny_read[:2], ["./", "./*"])
         self.assertEqual(plan.deny[0], "Edit(./.claude/**)")
-        self.assertEqual(plan.allow_read, ["./04-areas", "./07-knowledge", "./08-resources", "./.okf-vault-kit.yaml"])
+        self.assertEqual(plan.allow_read, ["./04-areas", "./07-knowledge", "./08-resources", *KIT_READS])
         set_config(self.v, CONFIG)
         plan = self.plan()
         self.assertEqual((plan.mode, plan.allow_read, plan.hook), (kitagent.DENY_LIST, [], None))
@@ -423,8 +427,8 @@ class AllowOpenMerge(_Open):
         self.assertEqual(agent(self.v, "--remove", "--apply").returncode, 0)
 
 
-CONFIG_WRITE = ("Edit(./.okf-vault-kit.yaml)", "Edit(./.kit/agent-settings/**)")
-DENY_WRITE = ["./.okf-vault-kit.yaml", "./.kit/agent-settings"]
+CONFIG_WRITE = ("Edit(./.okf-vault-kit.yaml)", "Edit(./.okf-vault-kit.lock)", "Edit(./.kit/agent-settings/**)")
+DENY_WRITE = ["./.okf-vault-kit.yaml", "./.okf-vault-kit.lock", "./.kit/agent-settings"]
 
 
 class WriteProtection(_Vault):
@@ -461,9 +465,9 @@ class WriteProtection(_Vault):
             mine = {"sandbox": {"filesystem": {"denyWrite": ["./mine", "./.okf-vault-kit.yaml"]}}}
             write(self.v, SETTINGS, json.dumps(mine))
             self.assertEqual(agent(self.v, "--apply").returncode, 0, config)
-            self.assertEqual(self.deny_write(), ["./mine", "./.okf-vault-kit.yaml", "./.kit/agent-settings"], config)
+            self.assertEqual(self.deny_write(), ["./mine", *DENY_WRITE], config)
             m = json.loads((self.v / MANIFEST).read_text(encoding="utf-8"))
-            self.assertEqual(m["sandbox.filesystem.denyWrite"], ["./.kit/agent-settings"], "the user's entry stays theirs")
+            self.assertEqual(m["sandbox.filesystem.denyWrite"], DENY_WRITE[1:], "the user's entry stays theirs")
             self.assertEqual(agent(self.v, "--remove", "--apply").returncode, 0, config)
             self.assertEqual(read_settings(self.v), mine, config)
 
@@ -503,7 +507,7 @@ class WriteProtection(_Vault):
             write(self.v, MANIFEST, json.dumps(m, indent=2) + "\n")
             r = agent(self.v, "--check")
             self.assertEqual(r.returncode, 1, config)
-            self.assertIn("4 entries to add, 0 stale", r.stdout, config)
+            self.assertIn("6 entries to add, 0 stale", r.stdout, config)
             r = agent(self.v)
             self.assertIn("write-protects", r.stdout, config)
             r = agent(self.v, "--apply")

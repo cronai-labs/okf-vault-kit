@@ -1234,6 +1234,9 @@ class DoctorVaultGitRow(unittest.TestCase):
                 self.assertIn("WARNING: .okf-vault-kit.yaml is ignored by git", self.row(self.doctor()))
         self.init_vault(lines=(".*", "!.okf-vault-kit.yaml"))
         self.assertNotIn(".okf-vault-kit.yaml", self.row(self.doctor()), "re-included: kept")
+        self.assertIn("WARNING: .okf-vault-kit.lock is ignored by git", self.row(self.doctor()), "the schema number (#146)")
+        self.init_vault(lines=("*.lock",))
+        self.assertIn("WARNING: .okf-vault-kit.lock is ignored by git", self.row(self.doctor()))
 
     def test_an_old_config_is_not_probed(self):
         """A vault still on `.kit/config.yml` is refused by every reader (#135), and the `kit config` row

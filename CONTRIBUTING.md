@@ -25,6 +25,15 @@ Issue first, with `file:line` evidence. Branch from the issue so it is linked
 Rebase onto `main`; never merge `main` into a branch. `git fetch origin && git rebase origin/main`,
 then `git push --force-with-lease`.
 
+## Changing what is in a vault
+
+A change to anything the kit reads or writes in a vault (the config, the layout, frontmatter rules,
+managed files, or what `.kit/` holds that is not rebuilt on demand) raises `SCHEMA_VERSION` in
+`kitlib.py`, so that older kits refuse the vault instead of misreading it. Raise
+`OLDEST_READABLE_SCHEMA` as well when reading an unmigrated vault would be unsafe, and never raise
+`UNRECORDED_SCHEMA`: it is what a vault without a lock file is taken for. Ship the migration in the
+same release ([docs/tools.md](docs/tools.md#the-vaults-schema-version-and-one-health-check)).
+
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/). Only `feat`, `fix`, `perf` and
