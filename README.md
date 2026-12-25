@@ -61,7 +61,7 @@ assert things about CI and the git checkout and skip cleanly when run from it.
 | [docs/vault-guide.md](docs/vault-guide.md) | how the vault is organised, properties, lanes, rhythm |
 | [docs/tools.md](docs/tools.md) | qmd, official Obsidian CLI, yakitrak obsidian-cli, kit.py, the bridge |
 | [docs/local-llm.md](docs/local-llm.md) | LM Studio / Unsloth Desktop / Ollama: endpoint + chat with tools |
-| [docs/models.md](docs/models.md) | the 2026 2B class, quantisation, qmd's models, German notes |
+| [docs/models.md](docs/models.md) | the 2026 2B class, a 30B option, models tested with the kit, quantisation, qmd's models, German notes |
 | [docs/plugins.md](docs/plugins.md) | plugin recommendations and the approval process |
 | [docs/okf.md](docs/okf.md) | how the vault maps to OKF v0.2 |
 | [docs/examples.md](docs/examples.md) | eleven walkthroughs on the sample notes |

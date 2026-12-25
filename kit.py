@@ -1523,7 +1523,7 @@ def cmd_llm_ask(args) -> int:
         return 1
     context = "\n\n".join(f"[{i+1}] {h['file']} — {h['title']}\n{h['snippet']}" for i, h in enumerate(hits))
     messages = [
-        {"role": "system", "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly."},
+        {"role": "system", "content": "You answer questions about the user's notes using ONLY the provided sources and facts. Cite sources as [n]. Prefer the graph facts for relationships, owners, states and dates. If the sources do not contain the answer, say so plainly. Answer in the language of the question."},
         {"role": "user", "content": f"Sources:\n\n{context}{facts}\n\nQuestion: {args.question}"},
     ]
     if args.dry_run:

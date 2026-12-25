@@ -6,6 +6,7 @@
 
   compare.py build [--check]                    freeze the prompts from the sample vault and notes/
   compare.py run --label NAME --out FILE.json   ask the model at KIT_LLM_BASE_URL every question
+  compare.py score FILE.json ...                 score recorded replies again with the current patterns
 
 `build` assembles each prompt with `kit.py llm ask --dry-run` on a copy of the vault, once per case,
 then asks the English and the German question over those same sources. So a run compares models, not
@@ -167,6 +168,19 @@ def cmd_run(args) -> int:
     return 0
 
 
+def cmd_score(args) -> int:
+    prompts = {(p["id"], p["lang"]): p for p in load(PROMPTS)}
+    for path in args.files:
+        rows = load(path)["answers"]
+        first = [grade(prompts[r["id"], r["lang"]], r["default"]["content"]) for r in rows]
+        last = [grade(prompts[r["id"], r["lang"]], r.get("retry", r["default"])["content"]) for r in rows]
+        empty = sum(not r["default"]["content"].strip() for r in rows)
+        german = sum(g["lang_ok"] for r, g in zip(rows, last, strict=True) if r["lang"] == "de")
+        print(f"{path.name}: right {sum(g['right'] and bool(r['default']['content'].strip()) for r, g in zip(rows, first, strict=True))}/{len(rows)}, "
+              f"empty {empty}, right with retries {sum(g['right'] for g in last)}, German in German {german}")
+    return 0
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter, allow_abbrev=False)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -178,6 +192,9 @@ def main() -> int:
     r.add_argument("--out", required=True, type=Path)
     r.add_argument("--add-system", default="", metavar="TEXT", help="add a sentence to the system prompt of the questions; recorded in the output")
     r.set_defaults(fn=cmd_run)
+    s = sub.add_parser("score", allow_abbrev=False)
+    s.add_argument("files", nargs="+", type=Path)
+    s.set_defaults(fn=cmd_score)
     args = ap.parse_args()
     return args.fn(args)
 
