@@ -7,7 +7,7 @@ the MCP tools and the backend:
   * write allow/deny lists  vault-relative folder prefixes, checked against the path the backend resolves to
                             (case-insensitively); people notes and system folders are denied by default
   * confidential hiding     notes with `sensitivity: confidential`, every file a confidential folder or path rule in
-                            `.kit/config.yml` covers, and with `open_folders` declared every file outside them (all of
+                            `.okf-vault-kit.yaml` covers, and with `open_folders` declared every file outside them (all of
                             them while that file is broken), are invisible to reads,
                             searches, listings and every graph tool, and agents may not write them or set the
                             `sensitivity` property. This holds for this bridge only: a tool that opens the vault's files itself is not stopped by it
@@ -38,7 +38,10 @@ from typing import Any
 import kitgraph
 import kitlib
 
-DEFAULT_DENY_WRITE = ("05-people", "99-system", "90-templates", "09-archive", ".obsidian", ".kit", "index.md", "log.md", "context.jsonld")
+# The kit config is denied with the rest (#135): it holds the confidentiality floors and open
+# folders, so a model that could write it could widen what this bridge hides.
+DEFAULT_DENY_WRITE = ("05-people", "99-system", "90-templates", "09-archive", ".obsidian", ".kit", kitlib.CONFIG_REL,
+                      "index.md", "log.md", "context.jsonld")
 READ_TOOLS = ("read_note", "list_files", "search", "backlinks", "graph_neighbors", "graph_path", "graph_query", "graph_context", "todos")
 WRITE_TOOLS = ("create_note", "append_note", "daily_append", "set_property", "file_minutes")
 
@@ -277,8 +280,14 @@ class Guarded:
         let confidential notes that ranked first use up the slots. It is asked once for three times
         as many (capped), never again in a loop: each backend search can be a qmd spawn that may
         run into its timeout, and a tool call that waits for several of them never answers.
+
+        Refused while the vault's kit config cannot be used (#135), under --show-confidential too,
+        since the search settings are in that file. The refusal names no reason from inside it.
         """
         def run():
+            refusal = kitlib.config_refusal(self.vault) if self.vault else None
+            if refusal:
+                raise PolicyError(f"search: {refusal} — tell the user")
             fetch = min(max(limit, 1) * 3 + 10, self.SEARCH_FETCH_CAP)
             hits = self.backend.search(query, fetch)
             return [h for h in hits if not self._confidential(str(h.get("file", "")))][:limit]
