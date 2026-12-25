@@ -243,10 +243,21 @@ class Readers(_Vault):
         self.assertEqual(json.loads(r.stdout), [], "every note redacted")
         g = bp.Guarded(ob.FsBackend(self.v), bp.Policy(audit_path=None), self.v)
         self.assertEqual(g.list_files(), [])
-        self.assertEqual(g.search("kestrel"), [])
+        with self.assertRaisesRegex(bp.PolicyError, re.escape(MOVED_ERROR)):
+            g.search("kestrel")
         with self.assertRaises(bp.PolicyError):
             g.read_note(OPEN_REL)
         self.assertEqual([n for n in g.graph().nodes.values() if n.kind == "note"], [])
+
+    def test_llm_ask_and_the_selftest_refuse_with_the_fix(self):
+        r = run("llm", "ask", "kestrel", "--dry-run", "--search-provider", "naive", "--vault", str(self.v))
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn(f"refused: {MOVED_ERROR}", r.stderr)
+        r = subprocess.run([sys.executable, str(ROOT / "mcp/vault_bridge.py"), "--vault", str(self.v), "--selftest", "--no-audit"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+        self.assertEqual(r.returncode, 1, r.stdout)
+        self.assertIn(f"selftest failed: search: {MOVED_ERROR}", r.stderr)
+        self.assertNotIn("Traceback", r.stderr)
 
     def test_policy_export_refuses_with_the_fix(self):
         r = run("policy", "export", "--vault", str(self.v))

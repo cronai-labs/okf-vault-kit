@@ -1172,6 +1172,18 @@ def confidentiality_config_error(root: Path) -> str | None:
     return None
 
 
+def config_refusal(root: Path) -> str | None:
+    """Why a search of this vault is refused, or None. While the config cannot be used every note
+    counts as confidential, and an empty result would read as "no such note" (#135).
+
+    Goes to a model through the bridge, so it never carries the reason: that can quote the config.
+    """
+    if confidentiality_config_error(root) is None:
+        return None
+    return config_moved(root) or (f"{CONFIG_REL} is broken, so the kit cannot tell which notes are confidential and "
+                                  "searches none; run `kit.py validate` to see why")
+
+
 def _real_rels(root: Path, rel: str, strict: bool = False) -> list[str] | None:
     """Where a reference lands once symlinks are resolved, relative to the resolved vault root.
 

@@ -420,7 +420,8 @@ class AnUnconstructableValueFailsClosed(unittest.TestCase):
                 set_config(self.vault, text + "#" * len(name))
                 g = guarded(self.vault)
                 self.assertEqual(g.list_files(), [])
-                self.assertEqual(g.search("hybrid search"), [])
+                with self.assertRaisesRegex(bp.PolicyError, "is broken"):
+                    g.search("hybrid search")
                 with self.assertRaises(bp.PolicyError):
                     g.read_note("07-knowledge/hybrid-search.md")
                 index = kitlib.build_index(self.vault)
@@ -484,7 +485,8 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
         set_config(self.vault, BROKEN["unknown key"])
         g = guarded(self.vault)
         self.assertEqual(g.list_files(), [])
-        self.assertEqual(g.search("hybrid search"), [])
+        with self.assertRaisesRegex(bp.PolicyError, "is broken"):
+            g.search("hybrid search")
         with self.assertRaises(bp.PolicyError):
             g.read_note("07-knowledge/hybrid-search.md")
         self.assertEqual([n for n in g.graph().nodes.values() if n.kind == "note"], [])
@@ -522,6 +524,23 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
         r = run("validate", "--vault", str(self.vault))
         self.assertRegex(r.stdout, r"(?m)^ERROR  \.okf-vault-kit\.yaml: confidentiality\.confidential_folders entry '\.\./elsewhere' "
                                    r"must not use `\.\.` — until this is fixed every reader treats every note as confidential$")
+        self.assertEqual(r.returncode, 1, "a config that hides every note fails without --strict too (#135)")
+        self.assertIn(".okf-vault-kit.yaml is broken (above)", r.stdout)
+        set_config(self.vault, "providers:\n  search: naive\n")
+        self.assertEqual(run("validate", "--vault", str(self.vault)).returncode, 0, "the same vault, config fixed")
+
+    def test_a_search_is_refused_and_never_quotes_the_config(self):
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["../kestrel-deal"]\n')
+        self.assertIn("kestrel-deal", kitlib.confidentiality_config_error(self.vault))
+        for hide in (True, False):
+            with self.subTest(hide_confidential=hide):
+                g = bp.Guarded(ob.FsBackend(self.vault), bp.Policy(audit_path=None, hide_confidential=hide), self.vault)
+                with self.assertRaisesRegex(bp.PolicyError, r"\.okf-vault-kit\.yaml is broken.*kit\.py validate") as ctx:
+                    g.search("hybrid search")
+                self.assertNotIn("kestrel", str(ctx.exception), "a model reads this")
+        r = run("llm", "ask", "hybrid search", "--dry-run", "--search-provider", "naive", "--vault", str(self.vault))
+        self.assertEqual((r.returncode, r.stdout), (2, ""), r.stderr)
+        self.assertIn("refused: .okf-vault-kit.yaml is broken", r.stderr)
 
     def test_the_template_vault_has_no_floor_section(self):
         r = run("validate", "--vault", str(self.vault))

@@ -693,7 +693,10 @@ def main(argv=None) -> int:
     backend = bridge_policy.Guarded(raw, policy, vault)
     if args.selftest:
         print("policy:", policy.describe())
-        return selftest(backend)
+        try:
+            return selftest(backend)
+        except REFUSALS as exc:
+            sys.exit(f"selftest failed: {exc}")
     try:
         server = build_server(backend, read_only=policy.read_only)
     except ImportError as exc:

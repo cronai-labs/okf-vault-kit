@@ -589,12 +589,13 @@ def cmd_validate(args) -> int:
     # rules are gated by --strict, which is what `make lint` and CI run. Two exceptions fail either
     # way. An alias onto `sensitivity` is a confidentiality misconfiguration, not hygiene (#121, the
     # owner's decision): the ontology reserves `sensitivity`, so every reader ignores the alias and
-    # serves the notes it was meant to hide. And a config only at `.kit/config.yml` (#135): every
-    # reader refuses it, and `config migrate` is the fix its error names.
+    # serves the notes it was meant to hide. And a kit config that cannot be used (#135), broken or
+    # still only at `.kit/config.yml`: every reader then hides every note.
     conformance_failed = bool(okf.errors)
     security_failed = bool(onto_file.refused)
     moved_failed = kitlib.config_moved(vault) is not None
-    hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file and not (moved_failed and r is floors))
+    config_failed = kitlib.confidentiality_config_error(vault) is not None      # moved_failed included
+    hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file and not (config_failed and r is floors))
                       or bool(okf.warnings)
                       or len(onto_file.errors) > len(onto_file.refused) or bool(onto_file.warnings))
     if security_failed:
@@ -604,11 +605,14 @@ def cmd_validate(args) -> int:
     if moved_failed:
         print(f"\nerror: the kit config is still at {kitlib.LEGACY_CONFIG_REL} (above), which every reader refuses "
               f"since #135, so it fails `validate` with or without --strict; run `{kitlib.CONFIG_MIGRATE} --apply`.")
+    elif config_failed:
+        print(f"\nerror: {kitlib.CONFIG_REL} is broken (above), so every reader hides every note until it is fixed. "
+              "That fails `validate` with or without --strict.")
     if hygiene_failed and not args.strict:
-        print(f"\nnote: the {'other ' if security_failed or moved_failed else ''}findings above outside `OKF conformance` are "
+        print(f"\nnote: the {'other ' if security_failed or config_failed else ''}findings above outside `OKF conformance` are "
               "this kit's rules, not the spec's — OKF v0.2 §11 forbids rejecting a bundle for them, so they do "
               "not set the exit code. Run `validate --strict` to fail on them too (this is what CI runs).")
-    return 1 if conformance_failed or security_failed or moved_failed or (args.strict and hygiene_failed) else 0
+    return 1 if conformance_failed or security_failed or config_failed or (args.strict and hygiene_failed) else 0
 
 
 def cmd_log(args) -> int:
@@ -1658,6 +1662,10 @@ def _search_hits(vault: Path, question: str, n: int, collection: str | None,
 
 def cmd_llm_ask(args) -> int:
     vault = _vault(args.vault)
+    refusal = kitlib.config_refusal(vault)
+    if refusal:
+        print(f"refused: {refusal}", file=sys.stderr)
+        return 2
     base = args.base_url or DEFAULT_BASE_URL
     collection = kitproviders.collection_name(vault, args.collection)
     # The provider applies its limit before the confidential filter below, so asking it for -n let

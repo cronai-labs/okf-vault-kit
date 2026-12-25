@@ -104,7 +104,8 @@ def proxy_vars() -> list[str]:
 def read_config(vault: Path | None) -> dict[str, Any]:
     """The vault's kit config, `.okf-vault-kit.yaml` (#135), as a mapping — {} when it is missing,
     broken, empty or not a mapping. A config only at `.kit/config.yml`, its place before #135, is
-    never read: it is refused like a broken one (`kitlib.config_moved`), and the floors fail closed."""
+    never read: it is refused like a broken one (`kitlib.config_moved`), and the floors fail closed.
+    Lenient on purpose; what searches the vault asks `kitlib.config_refusal` first."""
     if not vault:
         return {}
     path = Path(vault) / kitlib.CONFIG_REL

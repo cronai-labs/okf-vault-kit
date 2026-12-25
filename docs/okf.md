@@ -48,13 +48,13 @@ Actor convention: `human:<id>` for people, `process:<id>` for jobs, `<producer>/
 
 ### What the exit code means
 
-`validate` prints up to five sections; the first decides the default exit code, with two exceptions: an alias onto `sensitivity` in the ontology file section, and a kit config still at `.kit/config.yml`, which every reader refuses until `kit.py config migrate --apply` moves it (#135).
+`validate` prints up to five sections; the first decides the default exit code, with two exceptions: an alias onto `sensitivity` in the ontology file section, and a kit config that cannot be used (#135), because `.okf-vault-kit.yaml` is broken or the config is still at `.kit/config.yml`, where `kit.py config migrate --apply` moves it from. Every reader hides every note until that is fixed.
 
 | Section | Whose rules | Fails `validate` | Fails `validate --strict` |
 |---|---|---|---|
 | OKF conformance | the spec, §11 | yes | yes |
 | Links, wikilinks, Bases embeds | this kit's | no | yes |
-| Confidentiality (when `.okf-vault-kit.yaml` declares floors, or the config is still at `.kit/config.yml`) | this kit's | a config still at `.kit/config.yml` only | yes |
+| Confidentiality (when `.okf-vault-kit.yaml` declares floors or is broken, or the config is still at `.kit/config.yml`) | this kit's | a broken config, or one still at `.kit/config.yml`, only | yes |
 | Ontology file (when the vault has `99-system/ontology.yml`) | this kit's | an alias onto or away from `sensitivity` only | yes |
 | Ontology | this kit's | no | yes |
 

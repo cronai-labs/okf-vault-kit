@@ -52,12 +52,13 @@ manifest). It is named after the tool now, so neither the OKF format nor another
 name, hidden so Obsidian does not list it, and at the root so `.kit/` can be ignored and denied whole.
 There is no fallback to the old place. After upgrading, a vault whose config is still at
 `.kit/config.yml` is refused until `kit.py config migrate --apply` runs: every reader treats it as a
-broken config and names that fix. `validate` reports an error and exits 1, doctor's `kit config` row
-shows a failure, `index`, the graph and the bridge hide every note, and `policy export`,
-`agent-settings` and `init --force` refuse and write nothing. The provider settings in the old file
-(`providers:`, `collection:`) are not read either. With both files present the new file is in
+broken config. These name that fix: `validate`, which reports an error and exits 1, doctor's
+`kit config` row, `llm ask` and the bridge's `vault_search`, which refuse to search, and `policy export`,
+`agent-settings` and `init --force`, which refuse and write nothing. The rest (`index`, the graph,
+the bridge's other tools) hide every note and do not say why: run `validate` when a vault looks
+empty. The provider settings in the old file (`providers:`, `collection:`) are not read either. With both files present the new file is in
 force, and `doctor` and `validate` say the old one is ignored. A broken `.okf-vault-kit.yaml` hides
-everything; the kit never passes over it to the old file.
+everything in the same way, and `validate` says what is wrong with it; the kit never passes over it to the old file.
 `kit.py config migrate --vault ~/Notes/vault` previews the move, and `--apply` makes it: the file
 keeps its bytes, the `.kit/*` and `!.kit/config.yml` rules `init` wrote into the vault's `.gitignore`
 become one `.kit/`, and the rest of that file is left as it is. With both files present it refuses

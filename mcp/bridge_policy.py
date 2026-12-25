@@ -280,8 +280,14 @@ class Guarded:
         let confidential notes that ranked first use up the slots. It is asked once for three times
         as many (capped), never again in a loop: each backend search can be a qmd spawn that may
         run into its timeout, and a tool call that waits for several of them never answers.
+
+        Refused while the vault's kit config cannot be used (#135), under --show-confidential too,
+        since the search settings are in that file. The refusal names no reason from inside it.
         """
         def run():
+            refusal = kitlib.config_refusal(self.vault) if self.vault else None
+            if refusal:
+                raise PolicyError(f"search: {refusal} — tell the user")
             fetch = min(max(limit, 1) * 3 + 10, self.SEARCH_FETCH_CAP)
             hits = self.backend.search(query, fetch)
             return [h for h in hits if not self._confidential(str(h.get("file", "")))][:limit]
