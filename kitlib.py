@@ -825,9 +825,128 @@ def config_notice(root: Path) -> str | None:
     return None
 
 
+# ---------------------------------------------------------------- the vault's schema version (#146)
+
+# One number for everything the kit reads or writes in a vault: the config, the layout, frontmatter
+# rules, managed files, and what `.kit/` holds that is not rebuilt on demand. It rises in the release
+# that changes any of them. 1: the config at `.kit/config.yml` (kits up to 0.3, which record nothing);
+# 2: the config at the vault root (#135). A bridge of another kit version is judged by reading this
+# line as text (`kit.py doctor --check`), so it stays a plain integer on a line of its own.
+SCHEMA_VERSION = 2
+OLDEST_READABLE_SCHEMA = 2      # below it, reading would be unsafe: refused until migrated
+UNRECORDED_SCHEMA = 2           # the newest schema a vault without a lock file can be at; never raised
+LOCK_REL = ".okf-vault-kit.lock"
+_KIT_VERSION_RE = re.compile(r"[0-9][0-9A-Za-z.+-]{0,30}")
+
+
+@dataclass(frozen=True)
+class VaultSchema:
+    """What `vault_schema` found. `error` is why this kit must not touch the vault, or None; it goes to
+    models and into the doctor report, so it holds numbers and the kit's own words only."""
+    number: int | None              # None: the lock file is there and cannot be used
+    recorded: bool = False          # read from the lock file, not inferred
+    kit: str = ""                   # the version that wrote it, "" when not recorded or not a version
+    error: str | None = None
+
+    @property
+    def unknown(self) -> bool:
+        """Newer than this kit, or not readable: no migration of this kit may touch the vault either."""
+        return self.number is None or self.number > SCHEMA_VERSION
+
+    @property
+    def pending(self) -> bool:
+        return self.number is not None and self.number < SCHEMA_VERSION
+
+
+_LOCK_CACHE: dict[str, tuple[Any, tuple[int, str] | None]] = {}
+
+
+def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
+    out = dict(pairs)
+    if len(out) != len(pairs):
+        raise ValueError("a key is given twice")
+    return out
+
+
+def read_lock(root: Path) -> dict[str, Any] | None:
+    """The lock file's content; None when there is none. Raises ValueError or OSError when it is there
+    and cannot be used. Keys this kit does not know are kept: a later kit adds some (#141)."""
+    path = Path(root) / LOCK_REL
+    if not _present(path):
+        return None
+    if not stat.S_ISREG(os.lstat(path).st_mode):
+        raise ValueError("not a regular file")
+    try:
+        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_object)
+    except RecursionError as exc:
+        raise ValueError("nested too deeply") from exc
+    number = data.get("schema") if isinstance(data, dict) else None
+    if type(number) is not int or not 1 <= number < 1_000_000:      # `type`, since True is an int
+        raise ValueError("no schema number")
+    return data
+
+
+def _recorded_schema(root: Path) -> tuple[int, str] | None:
+    """(number, kit version) from the lock file, or None when it cannot be used. Cached on its stat,
+    because every predicate call asks."""
+    try:
+        st = os.lstat(root / LOCK_REL)
+        stamp: Any = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_ino)
+    except OSError:
+        return None
+    cached = _LOCK_CACHE.get(str(root))
+    if cached and cached[0] == stamp:
+        return cached[1]
+    try:
+        data = read_lock(root) or {}
+        kit = data.get("kit")
+        found = (data["schema"], kit if isinstance(kit, str) and _KIT_VERSION_RE.fullmatch(kit) else "")
+    except (OSError, ValueError, KeyError):
+        found = None
+    _LOCK_CACHE[str(root)] = (stamp, found)
+    return found
+
+
+def vault_schema(root: Path) -> VaultSchema:
+    """The vault's schema and whether this kit may work on it: the one function every reader and writer
+    asks (#146). Never raises and never writes.
+
+    From `.okf-vault-kit.lock`. Without one, inferred: 1 while the config is only at its old place, else
+    the newest schema that predates the file. A lock file that cannot be used is refused like a
+    newer one: it may have been written by a kit this one does not know.
+    """
+    root = Path(root).resolve()
+    moved = config_moved(root)
+    if not _present(root / LOCK_REL):
+        return VaultSchema(1, error=moved) if moved else VaultSchema(UNRECORDED_SCHEMA)
+    found = _recorded_schema(root)
+    if found is None:
+        return VaultSchema(None, True, error=(
+            f"{LOCK_REL} cannot be read, so the kit cannot tell which schema this vault has; restore it from git, or, if "
+            f"no newer kit ever wrote this vault, delete it and run `{CONFIG_MIGRATE} --apply`"))
+    number, kit = found
+    if number > SCHEMA_VERSION:
+        error: str | None = (f"this vault has schema {number}" + (f", written by kit {kit}" if kit else "") + f"; this kit "
+                             f"({KIT_VERSION}) knows schemas up to {SCHEMA_VERSION} — upgrade the kit")
+    elif moved:
+        error = moved
+    elif number < OLDEST_READABLE_SCHEMA:
+        error = (f"this vault has schema {number}, which this kit ({KIT_VERSION}) no longer reads; run "
+                 f"`{CONFIG_MIGRATE} --apply`")
+    else:
+        error = None
+    return VaultSchema(number, True, kit, error)
+
+
+def lock_text(root: Path, number: int) -> str:
+    """The lock file's text with this schema number and kit version, other keys kept."""
+    return json.dumps({**(read_lock(root) or {}), "schema": number, "kit": KIT_VERSION}, indent=2, ensure_ascii=False) + "\n"
+
+
 class PolicyConfigError(ValueError):
-    """The vault's kit config cannot say what is confidential: unreadable, unparsable, or a
-    `confidentiality:` block of the wrong shape. Readers then treat every path as confidential."""
+    """The kit cannot say what is confidential in this vault: its kit config is unreadable, unparsable
+    or has a `confidentiality:` block of the wrong shape, or its schema is not one this kit works on
+    (#146). Readers then treat every path as confidential."""
 
 
 def _match_form(rel: str) -> str:
@@ -1088,14 +1207,15 @@ def confidentiality_policy(root: Path) -> ConfidentialityPolicy:
 
     Read from `.okf-vault-kit.yaml` (#135). No config at all means no floors. Anything else that
     stops the file being read and parsed is an error, never an empty policy: "could not tell" is not
-    "nothing is confidential". A config only at `.kit/config.yml`, its place before #135, is such an
-    error too, asked before the cache so a running bridge sees it appear. Cached on the resolved root
+    "nothing is confidential". A vault this kit must not read (`vault_schema`: a newer schema, a broken
+    lock file, a config only at its place before #135) is such an error too, asked before the
+    cache so a running bridge sees it appear. Cached on the resolved root
     and the file's mtime_ns, size and mode, because every predicate call asks.
     """
     root = Path(root).resolve()
-    moved = config_moved(root)
-    if moved:
-        raise PolicyConfigError(moved)
+    refused = vault_schema(root).error
+    if refused:
+        raise PolicyConfigError(refused)
     rel = CONFIG_REL
     path = root / rel
     try:
@@ -1180,7 +1300,7 @@ def config_refusal(root: Path) -> str | None:
     """
     if confidentiality_config_error(root) is None:
         return None
-    return config_moved(root) or (f"{CONFIG_REL} is broken, so the kit cannot tell which notes are confidential and "
+    return vault_schema(root).error or (f"{CONFIG_REL} is broken, so the kit cannot tell which notes are confidential and "
                                   "searches none; run `kit.py validate` to see why")
 
 

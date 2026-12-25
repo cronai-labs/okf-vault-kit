@@ -6,6 +6,7 @@
 """kit — the OKF Vault Kit command line (macOS, Windows, Linux; Python 3.11+).
 
   python kit.py doctor                      environment and tooling check
+  python kit.py doctor --check --vault DIR  one health verdict for a vault: exit 1 when it is not healthy
   python kit.py init --target ~/Notes/vault --actor human:you
   python kit.py validate [--vault DIR]      OKF conformance + link check
   python kit.py index [--vault DIR]         regenerate the OKF root index.md
@@ -32,6 +33,7 @@ import contextlib
 import datetime as dt
 import fnmatch
 import importlib.metadata
+import itertools
 import json
 import os
 import platform
@@ -43,7 +45,7 @@ import tempfile
 import urllib.error
 import urllib.parse
 from pathlib import Path
-from typing import Any
+from typing import Any, NamedTuple
 
 ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
@@ -61,7 +63,7 @@ DEFAULT_MODEL = os.environ.get("KIT_LLM_MODEL", "")
 IS_WINDOWS = platform.system() == "Windows"
 
 
-def _vault(arg: str | None, write: bool = False) -> Path:
+def _vault(arg: str | None, write: bool = False, any_schema: bool = False) -> Path:
     """The vault a command acts on: --vault, else KIT_VAULT, else the kit's own sample (#114).
 
     The sample is a fallback for reading only. A command that writes refuses it unless it was
@@ -69,6 +71,11 @@ def _vault(arg: str | None, write: bool = False) -> Path:
     git to undo a change with; `--vault vault` (what `make lint` passes) is a deliberate choice.
     A reader says on stderr that it read the sample, so an answer about the sample is never
     taken for one about the user's own notes, and stdout stays the command's output.
+
+    A vault whose schema this kit does not know, or no longer reads, is refused here (#146), for
+    readers and writers and whatever --show-confidential says: read anyway, every note would be hidden,
+    and `index` would write an index with none in it. `any_schema` is for the commands that diagnose or
+    repair such a vault.
     """
     named = arg or os.environ.get("KIT_VAULT")
     p = Path(named or TEMPLATE_VAULT).expanduser().resolve()
@@ -81,6 +88,9 @@ def _vault(arg: str | None, write: bool = False) -> Path:
         print(f"note: reading the kit's sample vault ({p}) — pass --vault or set KIT_VAULT to read yours", file=sys.stderr)
     if not p.exists():
         sys.exit(f"vault not found: {p}")
+    refused = None if any_schema else kitlib.vault_schema(p).error
+    if refused:
+        sys.exit(_refuse(refused))
     _warn_undecodable(p)
     return p
 
@@ -126,7 +136,145 @@ def _qmd() -> str | None:
 
 # ---------------------------------------------------------------- doctor
 
+def _schema_row(schema: kitlib.VaultSchema, moved: bool) -> str:
+    if schema.error and not moved:
+        return f"FAIL: {schema.error} — every command refuses this vault until then"
+    if moved:
+        return "FAIL: the kit config is at its old place, which is schema 1 (see kit config)"
+    if schema.pending:
+        return f"warning: schema {schema.number}, this kit's is {kitlib.SCHEMA_VERSION}: a migration is pending"
+    if not schema.recorded:
+        return (f"ok — schema {schema.number}, inferred: there is no {kitlib.LOCK_REL} "
+                f"(`{kitlib.CONFIG_MIGRATE} --apply` writes it)")
+    return f"ok — schema {schema.number}" + (f", written by kit {schema.kit}" if schema.kit else "")
+
+
+def _bridge_kit_schema(script: Path) -> int | None:
+    """The newest schema the kit around a bridge script knows; None when that cannot be told.
+
+    Read as text, never imported: it is another version's code. A kit without the constant is one from
+    before it, which knows schema 1 only.
+    """
+    if not script.is_absolute() or not script.is_file():
+        return None
+    if script.resolve().parent.parent == ROOT:
+        return kitlib.SCHEMA_VERSION
+    try:
+        text = (script.resolve().parent.parent / "kitlib.py").read_text(encoding="utf-8")
+    except (OSError, UnicodeDecodeError):
+        return None
+    m = re.search(r"^SCHEMA_VERSION = ([0-9]{1,6})\b", text, re.MULTILINE)
+    return int(m.group(1)) if m else 1
+
+
+def _same_folder(a: Path, b: Path) -> bool:
+    try:
+        return os.path.samefile(a.expanduser(), b)
+    except (OSError, ValueError, RuntimeError):
+        return False
+
+
+def _mcp_registrations(vault: Path) -> list[tuple[str, Path, dict[str, Any]]]:
+    """(client, folder its relative paths start from, servers) for every client config that can be read:
+    the clients `mcp-config` writes, the vault's own `.mcp.json`, and Claude Code's `~/.claude.json`,
+    which holds servers for every project and for single ones. Read only; a file of any other shape is skipped."""
+    def load(path: Path) -> dict[str, Any]:
+        try:
+            data = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else {}
+        except (OSError, ValueError):
+            return {}
+        return data if isinstance(data, dict) else {}
+
+    found = [(c, Path.home(), load(_mcp_config_path(c)).get("mcpServers")) for c in MCP_CLIENTS]
+    found.append((".mcp.json", vault, load(vault / ".mcp.json").get("mcpServers")))
+    claude = load(Path.home() / ".claude.json")
+    found.append(("claude-code", Path.home(), claude.get("mcpServers")))
+    projects = claude.get("projects")
+    for folder, project in projects.items() if isinstance(projects, dict) else ():
+        found.append(("claude-code", Path(folder), project.get("mcpServers") if isinstance(project, dict) else None))
+    return [(client, base, servers) for client, base, servers in found if isinstance(servers, dict)]
+
+
+def _registered_bridges(vault: Path) -> tuple[list[str], list[str]]:
+    """(problems, notes) about the bridges MCP clients start for this vault (#146).
+
+    A bridge installed from an older kit reads the vault without knowing that its formats changed, and
+    nothing in the vault can stop one from before the lock file. Names the client only, never a path.
+    """
+    number = kitlib.vault_schema(vault).number
+    problems, notes = [], []
+    for client, base, servers in _mcp_registrations(vault):
+        for name, entry in servers.items():
+            if not isinstance(entry, dict):
+                continue
+            if name in ("okf-vault", LEGACY_SERVER) and entry.get("url"):
+                note = f"{client} reaches a bridge by URL; which vault and kit it serves cannot be told from here"
+                notes += [note] if note not in notes else []
+                continue
+            argv = [str(a) for a in entry.get("args") or ()] if isinstance(entry.get("args"), list) else []
+            script = next((a for a in argv if re.search(r"(^|[/\\])(vault|obsidian)_bridge\.py$", a)), None)
+            served = next((b for a, b in itertools.pairwise(argv) if a == "--vault"),
+                          next((a.split("=", 1)[1] for a in argv if a.startswith("--vault=")), None))
+            if script is None or served is None or not _same_folder(base / served, vault):
+                continue
+            knows = _bridge_kit_schema(base / script)
+            fix = "register this kit's with `kit.py mcp-config`" if client in MCP_CLIENTS else "point it at a current kit"
+            if knows is None:
+                problems.append(f"{client} registers a bridge for this vault whose kit cannot be found; {fix}")
+            elif number is not None and knows < number:
+                problems.append(f"{client} registers a bridge for this vault from a kit that knows schemas up to {knows}, "
+                                f"and the vault has {number}; {fix}")
+    return problems, notes
+
+
+def _doctor_check(args) -> int:
+    """`doctor --check`: is this vault healthy? One verdict, exit 1 when it is not (#146).
+
+    For a git hook or CI, so nothing about the machine's tools or the model endpoint, and never an
+    answer about the kit's sample when the user's vault was not named. Counts, not paths.
+    """
+    if not _vault_given(args.vault):
+        return _refuse("no vault given, and a verdict on the kit's own sample would say nothing about yours. "
+                       "Pass --vault ~/Notes/vault or set KIT_VAULT")
+    vault = _vault(args.vault, any_schema=True)
+    schema = kitlib.vault_schema(vault)
+    problems, checked = [], 0
+    if schema.error:
+        problems.append(schema.error)         # a kit that does not know the formats does not judge them
+    else:
+        if schema.pending:
+            problems.append(f"schema {schema.number}, this kit's is {kitlib.SCHEMA_VERSION}: a migration is pending")
+        okf = kitlib.validate_okf(vault)
+        checked = okf.checked
+        fails = _validate_failures(vault, okf, kitgraph.check_ontology_file(vault))
+        if fails.config:
+            problems.append(f"{kitlib.CONFIG_REL} is broken, so every reader hides every note (`kit.py validate` says why)")
+        elif notice := kitlib.config_notice(vault):
+            problems.append(notice)           # also what a `config migrate` stopped halfway leaves
+        if fails.conformance:
+            problems.append(f"{len(okf.errors)} OKF conformance error(s) (`kit.py validate` lists them)")
+        if fails.security:
+            problems.append(f"{kitgraph.ONTOLOGY_REL} has an alias of `sensitivity`, which every reader ignores "
+                            "(`kit.py validate` names it)")
+        settings = "ok" if fails.config else kitagent.doctor_row(vault)[1]
+        if settings not in ("ok", "-"):
+            problems.append(f"agent settings: {settings}")
+    bridges, notes = _registered_bridges(vault)
+    problems += bridges
+    for p in problems:
+        print(f"FAIL  {p}")
+    for n in notes:
+        print(f"note  {n}")
+    if problems:
+        print(f"unhealthy: {len(problems)} problem(s)")
+        return 1
+    print(f"healthy: schema {schema.number}{'' if schema.recorded else ' (inferred)'}, {checked} notes")
+    return 0
+
+
 def cmd_doctor(args) -> int:
+    if args.check:
+        return _doctor_check(args)
     rows: list[tuple[str, str, str]] = []
     rows.append(("kit", kitlib.KIT_VERSION, "ok"))
     py_ok = sys.version_info >= (3, 11)
@@ -193,6 +341,9 @@ def cmd_doctor(args) -> int:
                      f"run `kit.py mcp-config --client {client} --vault <your vault> --write` to replace it")))
     vault = vault_for_cfg
     if vault.exists():
+        schema = kitlib.vault_schema(vault)
+        rows.append(("schema", "-", _schema_row(schema, schema.error is not None and schema.error == kitlib.config_moved(vault))))
+        rows += [("registered bridge", "-", f"WARNING: {p}") for p in _registered_bridges(vault)[0]]
         # No paths from inside the vault in this row: the report goes out, and the paths are confidential.
         where, state = kitagent.doctor_row(vault)
         rows.append(("agent settings (claude-code)", where, state))
@@ -201,8 +352,10 @@ def cmd_doctor(args) -> int:
         # A broken file is said first: every reader then hides every note. Without the reason, which
         # can quote the file, since the report leaves the machine.
         notice, moved = kitlib.config_notice(vault), kitlib.config_moved(vault)
-        if moved:
-            state = f"FAIL: {moved} — every reader hides every note until then"
+        if schema.error and schema.error != moved:
+            state = "not judged — see schema"
+        elif moved:
+            state = f"FAIL: {moved} — every command refuses the vault until then"
         elif kitlib.confidentiality_config_error(vault):
             state = (f"WARNING: {kitlib.config_rel(vault)} is broken — every reader hides every note until it is "
                      "fixed (`kit.py validate` says why)" + (f"; {notice}" if notice else ""))
@@ -281,7 +434,7 @@ def _vault_git_row(vault: Path) -> str | None:
     # so a re-included path (`!...`) is told apart from one no rule covers.
     # The config is asked about whether it exists or not: a rule that ignores it drops the floors from
     # every clone, and from the first commit once the file is written.
-    configs = (kitlib.CONFIG_REL,)
+    configs = (kitlib.CONFIG_REL, kitlib.LOCK_REL)
     verdict = _git(git, vault, "check-ignore", "--no-index", "-v", "-n", "--stdin", "-z",
                    stdin="".join(f"{p}\0" for p in (*probes, *tracked_paths, *configs)))
     if verdict is None or verdict.returncode not in (0, 1):
@@ -300,6 +453,9 @@ def _vault_git_row(vault: Path) -> str | None:
         parts.append(f"WARNING: {kitlib.CONFIG_REL} is ignored by git — a clone would lose the confidentiality "
                      "floors, path rules and open folders it declares; remove the rule that ignores it "
                      f"(`git check-ignore -v {kitlib.CONFIG_REL}` names it)")
+    if kitlib.LOCK_REL in hit:
+        parts.append(f"WARNING: {kitlib.LOCK_REL} is ignored by git — a kit too old for this vault could not tell in a "
+                     f"clone; remove the rule that ignores it (`git check-ignore -v {kitlib.LOCK_REL}` names it)")
     if n_tracked:
         parts.append(f"WARNING: {n_tracked} file(s) under .kit/ or plugin data.json already tracked — "
                      + ("add the lines `kit.py init` writes to .gitignore, then " if exposed else "")
@@ -353,7 +509,8 @@ def _report(rows: list[tuple[str, str, str]], vault: Path) -> str:
 # Paths from the template root, one glob per segment: matched at every depth, they dropped a notes
 # folder named `cache` or a note's `workspace-plan.json`. The template's kit config is left out too
 # and copied on its own, after the copy (`_copy_template_config`), so `--force` never overwrites one.
-TEMPLATE_STATE = (".kit", kitlib.CONFIG_REL, ".obsidian/workspace*.json", ".obsidian/cache")
+# The lock file is `init`'s to write, for the vault it made.
+TEMPLATE_STATE = (".kit", kitlib.CONFIG_REL, kitlib.LOCK_REL, ".obsidian/workspace*.json", ".obsidian/cache")
 
 
 def _template_state(root: Path):
@@ -403,17 +560,21 @@ def _write_vault_gitignore(target: Path) -> None:
         return
     gi.write_text(VAULT_GITIGNORE, encoding="utf-8", newline="\n")
     print("wrote .gitignore — keeps .kit/ state, Obsidian's workspace and cache, and plugin settings out of git; "
-          f"{kitlib.CONFIG_REL} stays in")
+          f"{kitlib.CONFIG_REL} and {kitlib.LOCK_REL} stay in")
 
 
 def cmd_init(args) -> int:
     target = Path(args.target).expanduser().resolve()
-    if target.exists() and any(target.iterdir()) and not args.force:
+    fresh = not (target.exists() and any(target.iterdir()))
+    if not fresh and not args.force:
         sys.exit(f"{target} exists and is not empty (use --force to overwrite files)")
-    if kitlib.config_moved(target):
+    schema = kitlib.vault_schema(target)
+    if schema.error and schema.error == kitlib.config_moved(target):
         # Before anything is copied: the template's config would win over the old file and drop its floors.
         sys.exit(f"refused: {kitlib.LEGACY_CONFIG_REL}: the kit config moved to {kitlib.CONFIG_REL} (#135); run "
                  f"`{kitlib.CONFIG_MIGRATE} --vault {target} --apply`, then init again — nothing was written")
+    if schema.error:
+        sys.exit(f"refused: {schema.error} — nothing was written")
     shutil.copytree(TEMPLATE_VAULT, target, dirs_exist_ok=True, ignore=_template_state(TEMPLATE_VAULT))
     _copy_template_config(target)
     _write_vault_gitignore(target)
@@ -442,6 +603,9 @@ def cmd_init(args) -> int:
     kitlib.write_index(target)
     collection = args.collection or kitproviders.suggest_collection_name(target)
     _write_kit_config(target, collection)
+    if not schema.recorded:
+        # Files --force copies over an older vault do not migrate it, so that vault keeps the schema it had.
+        _record_schema(target, kitlib.SCHEMA_VERSION if fresh else schema.number)
     print(f"vault ready: {target}")
     qmd = None if args.no_qmd else _qmd()
     if qmd:
@@ -466,6 +630,11 @@ def cmd_init(args) -> int:
               f'--name {collection} --mask "{QMD_MASK}"`')
     print("open the folder as a vault in Obsidian and read 99-system/getting-started.md")
     return 0
+
+
+def _record_schema(vault: Path, number: int) -> None:
+    """Write the schema number into the vault's lock file (#146); only `init` and a migration do."""
+    kitagent.write_atomic(vault / kitlib.LOCK_REL, kitlib.lock_text(vault, number))
 
 
 def _write_kit_config(vault: Path, collection: str) -> None:
@@ -547,8 +716,20 @@ def _fix_aliases(vault: Path, apply: bool) -> int:
     return 1 if refused or failed else 0
 
 
+class _Failures(NamedTuple):
+    """What fails `validate` without --strict, and so makes a vault unhealthy for `doctor --check`."""
+    conformance: bool
+    security: bool
+    config: bool
+
+
+def _validate_failures(vault: Path, okf: kitlib.Report, onto_file: Any) -> _Failures:
+    return _Failures(bool(okf.errors), bool(onto_file.refused), kitlib.confidentiality_config_error(vault) is not None)
+
+
 def cmd_validate(args) -> int:
-    vault = _vault(args.vault, write=bool(args.fix_aliases and args.apply))
+    # It says why a vault is refused, so it runs on one that is; --fix-aliases does not.
+    vault = _vault(args.vault, write=bool(args.fix_aliases and args.apply), any_schema=not args.fix_aliases)
     if args.fix_aliases:
         return _fix_aliases(vault, args.apply)
     okf = kitlib.validate_okf(vault)
@@ -590,11 +771,11 @@ def cmd_validate(args) -> int:
     # way. An alias onto `sensitivity` is a confidentiality misconfiguration, not hygiene (#121, the
     # owner's decision): the ontology reserves `sensitivity`, so every reader ignores the alias and
     # serves the notes it was meant to hide. And a kit config that cannot be used (#135), broken or
-    # still only at `.kit/config.yml`: every reader then hides every note.
-    conformance_failed = bool(okf.errors)
-    security_failed = bool(onto_file.refused)
-    moved_failed = kitlib.config_moved(vault) is not None
-    config_failed = kitlib.confidentiality_config_error(vault) is not None      # moved_failed included
+    # still only at `.kit/config.yml`: every reader then hides every note. The same for a schema this
+    # kit does not know or no longer reads (#146).
+    conformance_failed, security_failed, config_failed = _validate_failures(vault, okf, onto_file)
+    schema_error = kitlib.vault_schema(vault).error
+    moved_failed = schema_error is not None and schema_error == kitlib.config_moved(vault)
     hygiene_failed = (any(r.errors or r.warnings for r in hygiene if r is not onto_file and not (config_failed and r is floors))
                       or bool(okf.warnings)
                       or len(onto_file.errors) > len(onto_file.refused) or bool(onto_file.warnings))
@@ -605,6 +786,9 @@ def cmd_validate(args) -> int:
     if moved_failed:
         print(f"\nerror: the kit config is still at {kitlib.LEGACY_CONFIG_REL} (above), which every reader refuses "
               f"since #135, so it fails `validate` with or without --strict; run `{kitlib.CONFIG_MIGRATE} --apply`.")
+    elif schema_error:
+        print(f"\nerror: {schema_error}. Until then every command but `validate` and `doctor` refuses this vault, and what "
+              "is listed above was judged by rules that may not be this vault's. That fails `validate` with or without --strict.")
     elif config_failed:
         print(f"\nerror: {kitlib.CONFIG_REL} is broken (above), so every reader hides every note until it is fixed. "
               "That fails `validate` with or without --strict.")
@@ -966,10 +1150,15 @@ def cmd_config_migrate(args) -> int:
     both there, the new one is in force: refused unless --force, which sets the old one aside as
     `.kit/config.yml.migrated` (never deleted). An old file with the same bytes as the new one is what
     a run stopped between those two steps leaves, and is removed. Init's old .gitignore block becomes
-    a plain `.kit/`. A second run finds nothing to do. Like every writer, `--apply` refuses the kit's
+    a plain `.kit/`. Last, the lock file records the schema this brings the vault to (#146), also when
+    nothing had to move, so an older vault gets one. A second run finds nothing to do. Like every writer, `--apply` refuses the kit's
     own sample vault unless --vault names it; the dry run reads it, as other dry runs do.
     """
-    vault = _vault(args.vault, write=args.apply)
+    vault = _vault(args.vault, write=args.apply, any_schema=True)
+    schema = kitlib.vault_schema(vault)
+    if schema.unknown:
+        return _refuse(schema.error or "")
+    record = not schema.recorded or schema.number < kitlib.UNRECORDED_SCHEMA
     new, old = vault / kitlib.CONFIG_REL, vault / kitlib.LEGACY_CONFIG_REL
     has_new, has_old = kitlib._present(new), kitlib._present(old)
     move = set_aside = drop_copy = False
@@ -1005,7 +1194,7 @@ def cmd_config_migrate(args) -> int:
                     gi_note = f"kept .gitignore: its rules for .kit/ are not the block `init` wrote; {by_hand}"
         except (OSError, UnicodeDecodeError):
             gi_note = f"kept .gitignore: it cannot be read as UTF-8; {by_hand}"
-    if not (move or set_aside or drop_copy or gi_text is not None):
+    if not (move or set_aside or drop_copy or record or gi_text is not None):
         where = (f"the config is at {kitlib.CONFIG_REL}" if has_new else f"this vault has no {kitlib.CONFIG_REL}")
         if gi_note:
             print(f"nothing to move: {where}, and no old {kitlib.LEGACY_CONFIG_REL} is left; {gi_note}")
@@ -1027,6 +1216,9 @@ def cmd_config_migrate(args) -> int:
                      f"`{_NEW_KIT_RULE}`, the rest is unchanged")
     if gi_note:
         lines.append(gi_note)
+    if record:
+        lines.append(f"{verb('wrote', 'write')} {kitlib.LOCK_REL}: schema {kitlib.UNRECORDED_SCHEMA}, so a kit that does not "
+                     "know this vault's formats refuses it; keep it in git, and leave writing it to the kit")
     if move or drop_copy or set_aside:
         # A kit up to 0.3 reads only the old file, and with it gone applies no floors: not on a machine
         # still on that kit, a clone the push reaches, nor in a bridge started before the upgrade.
@@ -1050,6 +1242,8 @@ def cmd_config_migrate(args) -> int:
             os.replace(old, vault / _SET_ASIDE)
         if gi_text is not None:
             kitagent.write_atomic(gi, gi_text)
+        if record:
+            _record_schema(vault, kitlib.UNRECORDED_SCHEMA)
     except FileExistsError:
         return _refuse(f"{kitlib.CONFIG_REL} appeared while this ran; nothing was moved. Run it again")
     except OSError as exc:
@@ -1058,7 +1252,9 @@ def cmd_config_migrate(args) -> int:
     print("\n".join(lines))
     if move or drop_copy or set_aside:
         print(f"if the vault is in git, commit the move: git rm -q --cached --ignore-unmatch {kitlib.LEGACY_CONFIG_REL} "
-              f"&& git add {kitlib.CONFIG_REL}" + (" .gitignore" if gi.is_file() else "") + " && git commit")
+              f"&& git add {kitlib.CONFIG_REL} {kitlib.LOCK_REL}" + (" .gitignore" if gi.is_file() else "") + " && git commit")
+    elif record:
+        print(f"if the vault is in git, commit it: git add {kitlib.LOCK_REL} && git commit")
     return 0
 
 
@@ -1767,7 +1963,13 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("doctor", help="check tools, endpoint and vault"); p.add_argument("--vault"); p.add_argument("--base-url")
-    p.add_argument("--report", metavar="FILE", help="also write a redacted report (no note content) to send with feedback"); p.set_defaults(fn=cmd_doctor)
+    only = p.add_mutually_exclusive_group()
+    only.add_argument("--report", metavar="FILE", help="also write a redacted report (no note content) to send with feedback")
+    only.add_argument("--check", action="store_true",
+                      help="only say whether the vault is healthy, and exit 1 when it is not: its schema fits this kit, the "
+                           "config works, `validate` passes, agent settings have not drifted, and no client registers a "
+                           "bridge from a kit too old for it. Needs --vault or KIT_VAULT; for a git hook or CI")
+    p.set_defaults(fn=cmd_doctor)
     p = sub.add_parser("init", help="create a personal vault from the template")
     p.add_argument("--target", required=True); p.add_argument("--actor", help="human:<handle> — replaces human:me in the copied vault")
     p.add_argument("--collection", help="qmd collection name (default: derived from the vault path, so two vaults do not share one index)"); p.add_argument("--no-qmd", action="store_true"); p.add_argument("--force", action="store_true")
@@ -1888,7 +2090,8 @@ def main(argv: list[str] | None = None) -> int:
                                     f"{kitlib.CONFIG_REL} is in force and this refuses unless --force, which sets the "
                                     f"old file aside as {_SET_ASIDE}; an old file with the same bytes as the new one "
                                     "(what a run stopped halfway leaves) is removed without it. A second run says "
-                                    "there is nothing to do. Upgrade the kit on every machine and restart any running "
+                                    f"there is nothing to do. It also writes {kitlib.LOCK_REL}, the vault's schema "
+                                    "number, when there is none. Upgrade the kit on every machine and restart any running "
                                     "bridge first: a kit up to 0.3 applies no floors once the old file is gone.")
     p.add_argument("--vault")
     p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")

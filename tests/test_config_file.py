@@ -207,8 +207,8 @@ class TheResolver(_Vault):
 
 
 class Readers(_Vault):
-    """A vault whose config is only at `.kit/config.yml`: every reader refuses it as a broken config,
-    names the fix, and none stops with a traceback."""
+    """A vault whose config is only at `.kit/config.yml`: every command and every bridge tool refuses it
+    and names the fix (#146), and none stops with a traceback."""
 
     def setUp(self):
         super().setUp()
@@ -230,23 +230,19 @@ class Readers(_Vault):
                 self.assertIn("note: the other findings above", r.stdout, "the fixture's ontology finding")
             self.assertNotIn("Traceback", r.stderr)
 
-    def test_index_graph_and_the_bridge_fail_closed_as_for_a_broken_config(self):
-        r = run("index", "--vault", str(self.v))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        index = (self.v / "index.md").read_text(encoding="utf-8")
-        self.assertNotIn("](04-areas/", index)
-        self.assertNotRegex(index, r"(?m)^\* \[")
-        r = run("graph", "build", "--vault", str(self.v))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        r = run("graph", "query", "select id from nodes where kind = 'note'", "--json", "--vault", str(self.v))
-        self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertEqual(json.loads(r.stdout), [], "every note redacted")
+    def test_index_graph_and_the_bridge_refuse_with_the_fix(self):
+        """`index` used to write an index with no note in it over the one that was there."""
+        index = (self.v / "index.md").read_bytes()
+        for args in (("index",), ("graph", "build"), ("graph", "query", "select id from nodes")):
+            r = run(*args, "--vault", str(self.v))
+            self.assertEqual((r.returncode, r.stdout), (2, ""), args)
+            self.assertIn(f"refused: {MOVED_ERROR}", r.stderr)
+        self.assertEqual((self.v / "index.md").read_bytes(), index)
+        self.assertFalse((self.v / ".kit/graph.sqlite").exists())
         g = bp.Guarded(ob.FsBackend(self.v), bp.Policy(audit_path=None), self.v)
-        self.assertEqual(g.list_files(), [])
-        with self.assertRaisesRegex(bp.PolicyError, re.escape(MOVED_ERROR)):
-            g.search("kestrel")
-        with self.assertRaises(bp.PolicyError):
-            g.read_note(OPEN_REL)
+        for call in (g.list_files, lambda: g.search("kestrel"), lambda: g.read_note(OPEN_REL)):
+            with self.assertRaisesRegex(bp.PolicyError, re.escape(MOVED_ERROR)):
+                call()
         self.assertEqual([n for n in g.graph().nodes.values() if n.kind == "note"], [])
 
     def test_llm_ask_and_the_selftest_refuse_with_the_fix(self):
@@ -256,14 +252,14 @@ class Readers(_Vault):
         r = subprocess.run([sys.executable, str(ROOT / "mcp/vault_bridge.py"), "--vault", str(self.v), "--selftest", "--no-audit"],
                            capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         self.assertEqual(r.returncode, 1, r.stdout)
-        self.assertIn(f"selftest failed: search: {MOVED_ERROR}", r.stderr)
+        self.assertIn(f"selftest failed: list_files: {MOVED_ERROR}", r.stderr)
         self.assertNotIn("Traceback", r.stderr)
 
     def test_policy_export_refuses_with_the_fix(self):
         r = run("policy", "export", "--vault", str(self.v))
         self.assertEqual(r.returncode, 2, r.stdout)
         self.assertEqual(r.stdout, "")
-        self.assertIn(f"refused: {MOVED_ERROR} — nothing is exported", r.stderr)
+        self.assertIn(f"refused: {MOVED_ERROR}", r.stderr)
 
     def test_agent_settings_refuses_and_writes_nothing(self):
         (self.v / OLD).replace(self.v / NEW)
@@ -274,7 +270,7 @@ class Readers(_Vault):
             with self.subTest(flags=flags):
                 r = agent(self.v, *flags)
                 self.assertEqual(r.returncode, 2, r.stdout)
-                self.assertIn(f"refused: {MOVED_ERROR} — no settings are generated", r.stderr)
+                self.assertIn(f"refused: {MOVED_ERROR}", r.stderr)
                 self.assertEqual(((self.v / SETTINGS).read_bytes(), (self.v / MANIFEST).read_bytes()), before)
         self.assertEqual(kitagent.doctor_row(self.v), (SETTINGS, f"cannot check: {MOVED_ERROR}"))
         self.assertEqual(migrate(self.v, "--apply").returncode, 0, "migrate works on a vault the readers refuse")
@@ -314,7 +310,8 @@ class Migrate(_Vault):
         self.assertEqual((new, old, aside), (self.bytes, None, None), "moved, bytes and all")
         self.assertEqual(gi.decode(), "# mine\r\n*.pdf\r\n" + NEW_INIT_BLOCK + ".obsidian/cache\nprivate/",
                          "only init's block changes; the rest, line endings included, stays")
-        self.assertEqual(sorted(p.name for p in self.v.iterdir() if p.name.startswith(".okf")), [NEW], "no temp file left")
+        self.assertEqual(sorted(p.name for p in self.v.iterdir() if p.name.startswith(".okf")), [kitlib.LOCK_REL, NEW],
+                         "the config and the schema it is at now (#146), and no temp file left")
         self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
         after = self.state()
         r = migrate(self.v, "--apply")
@@ -475,7 +472,7 @@ class AgentSettings(_Vault):
                 self.assertEqual([e for e in plan.deny + plan.deny_write + plan.deny_read + plan.allow_read
                                   if ".kit/config.yml" in e], [])
                 if "open_folders" in config:
-                    self.assertEqual(plan.allow_read[-1], "./.okf-vault-kit.yaml")
+                    self.assertIn("./.okf-vault-kit.yaml", plan.allow_read)
                     self.assertIn(".kit", plan.guard["folders"])
                     self.assertNotIn("./.kit", plan.deny_read, "`./` covers it outside the open folders")
                 else:

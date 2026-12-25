@@ -80,8 +80,12 @@ EDIT_CLAUDE = "Edit(./.claude/**)"
 # Write-protected in both modes, against the shell (sandbox denyWrite) and the file tools (Edit
 # rules): the policy the bridge reads live, and the manifest that says which entries are the kit's.
 # A canary on Claude Code 2.1.330 appended to the config from the agent's shell without them.
-WRITE_PROTECTED = (kitlib.CONFIG_REL, MANIFEST_DIR)
-EDIT_PROTECTED = (f"Edit(./{kitlib.CONFIG_REL})", f"Edit(./{MANIFEST_DIR}/**)")
+# The lock file (#146) too: with a lower schema number in it, an old kit would work on a newer vault.
+WRITE_PROTECTED = (kitlib.CONFIG_REL, kitlib.LOCK_REL, MANIFEST_DIR)
+EDIT_PROTECTED = (f"Edit(./{kitlib.CONFIG_REL})", f"Edit(./{kitlib.LOCK_REL})", f"Edit(./{MANIFEST_DIR}/**)")
+# What the agent's own kit runs must read, whatever the policy says: unreadable, either file makes them
+# refuse the vault or hide all of it.
+KIT_READS = (kitlib.CONFIG_REL, kitlib.LOCK_REL)
 DENY_WRITE = [f"./{rel}" for rel in WRITE_PROTECTED]
 ROOT_DENY_READ = ("./", "./*")       # the vault, for macOS and for Linux (see claude_code_plan)
 # The guard itself. Standard library only, and old-Python safe (no walrus, no removeprefix): it runs
@@ -466,8 +470,8 @@ def _confidential_entries(export: dict[str, Any], plan: Plan, keep, ancestor_ok,
         rel = rel.rstrip("/")
         if not keep(rel) or rel in AGENT_OWN or _kit_state(rel):
             continue           # outside this mode's reach, or the kit's own files: denied above, or never
-        if rel == kitlib.CONFIG_REL:
-            plan.notes.append(f"not denied: {kitlib.CONFIG_REL} (a path rule covers it, but the agent's own kit runs "
+        if rel in KIT_READS:
+            plan.notes.append(f"not denied: {rel} (a path rule covers it, but the agent's own kit runs "
                               "need it, and a policy they cannot read hides everything from them)")
             continue
         place(rel, is_dir)
@@ -487,9 +491,11 @@ def _confidential_entries(export: dict[str, Any], plan: Plan, keep, ancestor_ok,
     for pat in export["confidential_paths"]:
         if not pattern_keep(pat):
             continue
-        if kitlib.ConfidentialityPolicy.build(paths=[pat]).covers(kitlib.CONFIG_REL):
+        one = kitlib.ConfidentialityPolicy.build(paths=[pat])
+        needed = [rel for rel in KIT_READS if one.covers(rel)]
+        if needed:
             plan.notes.append(f"path rule {pat!r} is not carried over as a pattern, since it would deny "
-                              f"{kitlib.CONFIG_REL}; the files it matches now are denied one by one, a file it "
+                              f"{' and '.join(needed)}; the files it matches now are denied one by one, a file it "
                               "matches later only after the next run")
         elif literal_safe(pat, PATTERN_UNSAFE):
             # The spellings the kit matches: a rule without an extension covers the `.md` note too.
@@ -578,7 +584,7 @@ def _allow_open_plan(root: Path, export: dict[str, Any], policy: kitlib.Confiden
     # The agent's own kit runs load the policy, as in deny-list mode. A single file at the root, under
     # the `./` and `./*` deny: a narrower allowRead won for a folder on macOS, but a file at the root
     # was run on neither macOS nor Linux (#135); if it loses, those runs fail closed.
-    allow.append(f"./{kitlib.CONFIG_REL}")
+    allow += [f"./{rel}" for rel in KIT_READS]
     if allow_git and (root / ".git").is_dir() and "./.git" not in allow:
         allow.append("./.git")
     plan.allow_read = allow + [a for a in plan.allow_read if a not in allow]
@@ -938,6 +944,9 @@ def claude_code_state(root: Path, allow_git: bool | None = None) -> State:
         plan.notes.append(f"this kit version write-protects {kitlib.CONFIG_REL} and {MANIFEST_DIR}/ against the agent's "
                           "shell and file tools (sandbox denyWrite and Edit deny rules), so the agent cannot widen the "
                           "policy the bridge reads; the new entries are added once")
+    elif isinstance(manifest, dict) and f"./{kitlib.LOCK_REL}" in merge.added:
+        plan.notes.append(f"this kit version write-protects {kitlib.LOCK_REL}, which records the vault's schema (#146); "
+                          "the new entries are added once")
     if isinstance(manifest, dict) and SUPERSEDED.intersection(merge.removed):
         plan.notes.append(f"this kit version reads its config from {kitlib.CONFIG_REL} at the vault root and denies "
                           f"{KIT_STATE}/ whole, which holds machine state only (#135): the entries for "
@@ -1269,8 +1278,8 @@ def doctor_row(root: Path) -> tuple[str, str]:
         try:
             state = claude_code_state(root)
         except kitlib.PolicyConfigError:
-            moved = kitlib.config_moved(root)
-            return SETTINGS_REL, (f"cannot check: {moved}" if moved else
+            refused = kitlib.vault_schema(root).error
+            return SETTINGS_REL, (f"cannot check: {refused}" if refused else
                                   f"cannot check: {kitlib.config_rel(root)} is broken (`kit.py validate` says why)")
         except AgentSettingsError as exc:
             return SETTINGS_REL, f"cannot check: {exc.doctor} — run `{GENERATOR}` with the same --vault"

@@ -702,6 +702,11 @@ def main(argv=None) -> int:
     except ImportError as exc:
         sys.exit(_sdk_hint(exc))
     print(f"policy: {policy.describe()}", file=sys.stderr)
+    # Served all the same: every tool then answers with the reason, which a client shows its user, while
+    # a bridge that exits is only a line in a log.
+    refusal = kitlib.vault_schema(vault).error if vault else None
+    if refusal:
+        print(f"WARNING: every tool call is refused: {refusal}", file=sys.stderr)
     if args.http:
         token = bridge_policy.new_token() if args.token == "new" else args.token
         if token:
