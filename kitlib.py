@@ -858,7 +858,7 @@ class VaultSchema:
         return self.number is not None and self.number < SCHEMA_VERSION
 
 
-_LOCK_CACHE: dict[str, tuple[Any, tuple[int, str] | None]] = {}
+_LOCK_CACHE: dict[str, tuple[bytes, tuple[int, str] | None]] = {}
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -871,13 +871,22 @@ def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
 def read_lock(root: Path) -> dict[str, Any] | None:
     """The lock file's content; None when there is none. Raises ValueError or OSError when it is there
     and cannot be used. Keys this kit does not know are kept: a later kit adds some (#141)."""
-    path = Path(root) / LOCK_REL
+    raw = _lock_bytes(Path(root))
+    return None if raw is None else _parse_lock(raw)
+
+
+def _lock_bytes(root: Path) -> bytes | None:
+    path = root / LOCK_REL
     if not _present(path):
         return None
     if not stat.S_ISREG(os.lstat(path).st_mode):
         raise ValueError("not a regular file")
+    return path.read_bytes()
+
+
+def _parse_lock(raw: bytes) -> dict[str, Any]:
     try:
-        data = json.loads(path.read_text(encoding="utf-8-sig"), object_pairs_hook=_unique_object)
+        data = json.loads(raw.decode("utf-8-sig"), object_pairs_hook=_unique_object)
     except RecursionError as exc:
         raise ValueError("nested too deeply") from exc
     number = data.get("schema") if isinstance(data, dict) else None
@@ -887,23 +896,27 @@ def read_lock(root: Path) -> dict[str, Any] | None:
 
 
 def _recorded_schema(root: Path) -> tuple[int, str] | None:
-    """(number, kit version) from the lock file, or None when it cannot be used. Cached on its stat,
-    because every predicate call asks."""
+    """(number, kit version) from the lock file, or None when it cannot be used.
+
+    Every predicate call asks, so the parsed result is cached, on the file's bytes and not on its stat:
+    `"schema": 2` and `"schema": 3` have one size, and a rewrite within one tick of a coarse clock
+    (Windows) keeps the time, so a running bridge would go on serving a vault it must refuse."""
     try:
-        st = os.lstat(root / LOCK_REL)
-        stamp: Any = (st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_mode, st.st_ino)
-    except OSError:
+        raw = _lock_bytes(root)
+    except (OSError, ValueError):
+        return None
+    if raw is None:
         return None
     cached = _LOCK_CACHE.get(str(root))
-    if cached and cached[0] == stamp:
+    if cached and cached[0] == raw:
         return cached[1]
     try:
-        data = read_lock(root) or {}
+        data = _parse_lock(raw)
         kit = data.get("kit")
         found = (data["schema"], kit if isinstance(kit, str) and _KIT_VERSION_RE.fullmatch(kit) else "")
-    except (OSError, ValueError, KeyError):
+    except ValueError:
         found = None
-    _LOCK_CACHE[str(root)] = (stamp, found)
+    _LOCK_CACHE[str(root)] = (raw, found)
     return found
 
 

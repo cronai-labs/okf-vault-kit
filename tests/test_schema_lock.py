@@ -159,6 +159,22 @@ class TheResolver(_Vault):
         (self.v / LOCK).unlink()
         self.assertIsNone(kitlib.vault_schema(self.v).error)
 
+    def test_a_rewrite_that_keeps_size_and_time_is_seen(self):
+        """What a second write within one tick of a coarse clock looks like; seen on Windows."""
+        self.assertEqual(len(FITS), len(NEWER))
+        for text, ok in ((FITS, True), (NEWER, False), (FITS, True)):
+            self.lock(text)
+            os.utime(self.v / LOCK, ns=(10**18, 10**18))
+            with mock.patch.object(kitlib.os, "lstat", side_effect=self.no_ctime(os.lstat)):
+                self.assertEqual(kitlib.vault_schema(self.v).error is None, ok, text)
+
+    @staticmethod
+    def no_ctime(real):
+        def lstat(path):
+            st = real(path)
+            return mock.Mock(st_mode=st.st_mode, st_size=st.st_size, st_mtime_ns=st.st_mtime_ns, st_ino=st.st_ino, st_ctime_ns=0)
+        return lstat
+
     def test_an_older_vault_the_kit_can_still_read_is_read_and_pending(self):
         """No released pair is in this state yet; the next schema change makes one."""
         self.lock(FITS)
