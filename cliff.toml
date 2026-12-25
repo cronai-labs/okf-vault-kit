@@ -5,7 +5,7 @@
 #   git cliff --output CHANGELOG.md -> the changelog
 #
 # Only user-visible types reach the notes and the bump. A README typo must not
-# cut a release, which is also why the PR-title policy in ci.yml matters: the
+# cut a release, which is also why the PR-title policy in policy.yml matters: the
 # squash subject is what lands here.
 #
 # The type -> section mapping below mirrors the bump semantics documented in

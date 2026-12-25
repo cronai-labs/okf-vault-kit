@@ -1,0 +1,136 @@
+name: policy
+
+# What GitHub has no setting for: the pull request's title, description and history, and the
+# pins in the workflow files. Its job `policy` is one of the two checks `main` requires; the other
+# is code.yml's `code`. It runs on every event that can change what it reads, edits included, and
+# never runs the code (#110).
+on:
+  push:
+    branches: [main]
+  # No path or branch filter: a required check that does not run blocks the pull request forever.
+  pull_request:
+    # `edited` re-reads a corrected title or description; `ready_for_review` runs the checklist
+    # step that a draft skips.
+    types: [opened, synchronize, reopened, edited, ready_for_review]
+  merge_group:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+# The steps have conditions, the job has none: a skipped required check reports success.
+jobs:
+  # Conventional Commits are enforced on the PR title, because that is what a squash merge
+  # writes as the subject — and the subject is what decides whether users get a release at all.
+  # GitHub appends " (#123)" to it, so the pattern has to tolerate that suffix.
+  # The job also blocks tool and model attribution in the PR's commits and body.
+  policy:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    # contents: read for the checkout (a job-level block replaces the workflow's);
+    # pull-requests: read lets the attribution check list the PR's commits.
+    permissions:
+      contents: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0, persist-credentials: false }      # the merge-commit check reads the history
+      - name: the pull request title is a conventional commit
+        if: github.event_name == 'pull_request'
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          pattern='^(feat|fix|docs|style|refactor|perf|test|build|ci|chore|revert)(\([a-z0-9._/-]+\))?!?: .+'
+          if printf '%s' "$TITLE" | grep -qE "$pattern"; then
+            echo "ok: $TITLE"
+          else
+            echo "PR title is not a conventional commit: $TITLE"
+            echo "expected e.g. 'fix(bridge): stop the policy layer failing open'"
+            exit 1
+          fi
+      - name: no tool or model attribution
+        # Owner rule: no AI co-author trailer and no "Generated with" line.
+        # A branch commit's trailer or the PR body can reach main through the
+        # squash. Commits come from the API, so no checkout is needed.
+        if: github.event_name == 'pull_request'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR: ${{ github.event.pull_request.number }}
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          tools='claude|anthropic|copilot|openai|chatgpt|codex|gemini|cursor|aider|windsurf|devin'
+          pattern="^[[:space:]]*(co-authored-by:.*($tools)|.*generated (with|by) \\[?($tools))"
+          # Captured first, so a failed API call fails the step instead of
+          # leaving nothing to check.
+          commits="$(gh api --paginate "repos/$REPO/pulls/$PR/commits" \
+            --jq '.[] | "\(.sha[0:7])\t\(.commit.message | @base64)"')"
+          hits=""
+          while IFS=$'\t' read -r sha msg; do
+            [ -n "$sha" ] || continue
+            m="$(printf '%s' "$msg" | base64 -d | grep -inE "$pattern" || true)"
+            if [ -n "$m" ]; then hits="${hits}commit ${sha}: ${m}"$'\n'; fi
+          done <<< "$commits"
+          # Fenced code blocks are blanked so a quoted example does not count.
+          b="$(printf '%s' "$BODY" \
+            | awk '/^[[:space:]]*```/ { f = !f; print ""; next } f { print ""; next } { print }' \
+            | grep -inE "$pattern" || true)"
+          if [ -n "$b" ]; then hits="${hits}PR body: ${b}"$'\n'; fi
+          if [ -n "$hits" ]; then
+            echo "::error::Tool or model attribution found:"
+            printf '%s' "$hits"
+            echo "Reword the commits (git rebase -i, then git push --force-with-lease) and edit the PR body."
+            exit 1
+          fi
+          echo "ok: no tool or model attribution"
+      - name: the branch was rebased, not merged into
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.event.pull_request.base.ref }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          git fetch --quiet origin "$BASE_REF"
+          merges="$(git log --merges --oneline "origin/$BASE_REF..$HEAD_SHA")"
+          if [ -n "$merges" ]; then
+            echo "::error::This branch has merge commits. Rebase instead: git fetch origin && git rebase origin/$BASE_REF"
+            echo "$merges"
+            exit 1
+          fi
+          echo "ok: no merge commits"
+      - name: no checkbox of the description is left open
+        # Not for a draft, which cannot be merged, nor for a bot, whose text nobody ticks.
+        # `ready_for_review` runs it when the draft ends.
+        if: >-
+          github.event_name == 'pull_request'
+          && github.event.pull_request.draft == false
+          && github.event.pull_request.user.type != 'Bot'
+        env:
+          BODY: ${{ github.event.pull_request.body }}
+        run: |
+          # Fenced code blocks are blanked so an example checklist does not count.
+          open="$(printf '%s' "$BODY" \
+            | awk '/^[[:space:]]*```/ { f = !f; print ""; next } f { print ""; next } { print }' \
+            | grep -nE '^[[:space:]]*- \[ \]' || true)"
+          if [ -n "$open" ]; then
+            echo "::error::Unticked checkboxes remain in the pull request description:"
+            echo "$open"
+            exit 1
+          fi
+          echo "ok: no unticked checkboxes"
+      # On every event: a tag or branch ref can be moved under us, a commit SHA cannot.
+      # Local actions (`uses: ./…`) are part of this commit and need no pin.
+      - name: Actions are pinned to a full commit SHA
+        run: |
+          unpinned="$(grep -rnE '^[[:space:]]*(-[[:space:]]+)?uses:' .github/workflows \
+            | grep -vE 'uses:[[:space:]]*\./' \
+            | grep -vE '@[0-9a-f]{40}([[:space:]]|$)' || true)"
+          if [ -n "$unpinned" ]; then
+            echo "::error::Actions must be pinned to a 40-character commit SHA:"
+            echo "$unpinned"
+            exit 1
+          fi
+          echo "ok: every uses: is SHA-pinned"
