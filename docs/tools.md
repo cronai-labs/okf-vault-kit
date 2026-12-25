@@ -131,9 +131,10 @@ older vault one; `init --force` over an older vault records the schema that vaul
 | older, and unsafe to read (1: the config still at `.kit/config.yml`) | refuses the same way and names the migration |
 | lower than its content needs (a `layout:` block at 2) | works; `doctor` and `validate` say to run `config migrate --apply` |
 | the file is there but broken (a merge conflict, say) | refuses: restore it from git. Only if no newer kit ever wrote the vault, delete it and run `config migrate --apply` |
+| marked as being upgraded | refuses: an [upgrade](#upgrading-a-vault) is running or was interrupted |
 | no file | works out the schema from the vault and says so in `doctor`; reading never creates the file |
 
-`validate`, `doctor` and `config migrate` run on a vault the others refuse, to say why or to repair it;
+`validate`, `doctor`, `upgrade` and `config migrate` run on a vault the others refuse, to say why or to repair it;
 `config migrate` still refuses one that is newer or whose lock file is broken.
 
 Two limits. A kit up to 0.3 does not know the file and is not stopped by it, so upgrade the kit on
@@ -142,7 +143,7 @@ every machine. And if the file is deleted from a vault newer than the kit, the k
 `kit.py doctor --check --vault ~/Notes/vault` answers one question, is this vault healthy, and exits 1
 when it is not. It fails on:
 
-- a schema that does not fit this kit, or a pending migration;
+- a schema that does not fit this kit, a pending migration, or an upgrade that did not finish;
 - a kit config that is broken, still at its old place, or has an old copy beside it (which is also what
   a `config migrate` stopped halfway leaves);
 - whatever `validate` fails on without `--strict`;
@@ -156,6 +157,30 @@ lock file, which plain `doctor` warns about. It prints counts and no path from i
 when no vault is named, so a hook never gets a verdict on the kit's sample. As a git hook, in
 `.git/hooks/pre-commit`: `uv run /path/to/okf-vault-kit/kit.py doctor --check --vault .` Plain `doctor`
 shows the same in rows and keeps its exit code.
+
+## Upgrading a vault
+
+`kit.py upgrade --vault ~/Notes/vault` shows what a vault made with an older kit needs, and changes
+nothing. `--apply` does it, as one step:
+
+- **All or nothing.** If something goes wrong on the way, the vault is put back as it was at once.
+- **Safe to interrupt.** After a crash or a power cut every other command, the bridge included, refuses
+  the vault and says so. Run `upgrade --apply` again: it puts the vault back and starts over.
+  `upgrade --rollback --apply` puts it back and stops there.
+- **Can be undone.** `upgrade --rollback` shows what undoing the last upgrade would change, and with
+  `--apply` puts every file back byte for byte. It refuses when one of those files was edited since;
+  `--force` goes ahead and keeps your edited version.
+- **Can be repeated.** A second run finds nothing to do.
+
+It upgrades the kit's own formats, so far two things: the config moves from `.kit/config.yml` to the
+vault root, and the schema number is written or raised. Templates and system notes are not updated yet
+(#141). `config migrate` is the same step under its own name, and can also set aside an old config that
+a new one overrides.
+
+What a vault was before is kept in `.kit/upgrade/`, which git ignores, so only the machine that ran an
+upgrade can undo it; elsewhere, use git. It is a copy of the files that were changed: treat it like the
+vault. Stop a running bridge first, commit the result yourself (the command prints how), and do what the
+output lists as left to do, since an upgrade changes nothing outside the vault.
 
 ## qmd — Query Markup Documents
 
@@ -244,12 +269,13 @@ uv run kit.py minutes recap.txt --title "Sync" [--keep-open]
 uv run kit.py examples remove [--dry-run]                                # delete the sample notes and repair what referred to them
 uv run kit.py policy export [--out FILE]                                 # what is confidential, as JSON
 uv run kit.py agent-settings claude-code [--apply | --check | --remove] [--allow-git]   # deny it to Claude Code's own tools
+uv run kit.py upgrade [--apply] [--rollback] [--force]                 # bring a vault made with an older kit to this one's formats
 uv run kit.py config migrate [--apply] [--force]                         # move .kit/config.yml to .okf-vault-kit.yaml
 uv run mcp/vault_bridge.py --backend fs --vault ~/Notes/vault          # MCP server, headless
 uv run mcp/vault_bridge.py --backend cli --vault-name "vault"          # MCP server via official CLI
 ```
 
-Every vault command acts on `--vault`, else on `KIT_VAULT`, else on the kit's own sample vault (`vault/` in the checkout). The sample is a fallback for reading only: a command that reads it says so in one line on stderr, and a command that writes (`index`, `log`, `minutes`, `examples remove`, `graph build`, `graph query --rebuild`, `reconcile --apply`, `todos --digest` or `--sync-done`, `proposals apply` or `reject`, `validate --fix-aliases --apply`, `agent-settings --apply`, `config migrate --apply`) refuses it with exit code 2 and changes nothing. `init` copies that sample into every new vault, so changing it is a deliberate act: name it, `--vault vault` (`agent-settings --apply` and `mcp-config --write` refuse the sample even then). Dry runs (`minutes --dry-run`, `examples remove --dry-run`) count as reads. A read leaves nothing behind in the sample either: `graph query` answers from memory there instead of refreshing `.kit/graph.sqlite`, and `proposals list` or `show` creates no `.kit/proposals/`.
+Every vault command acts on `--vault`, else on `KIT_VAULT`, else on the kit's own sample vault (`vault/` in the checkout). The sample is a fallback for reading only: a command that reads it says so in one line on stderr, and a command that writes (`index`, `log`, `minutes`, `examples remove`, `graph build`, `graph query --rebuild`, `reconcile --apply`, `todos --digest` or `--sync-done`, `proposals apply` or `reject`, `validate --fix-aliases --apply`, `agent-settings --apply`, `config migrate --apply`, `upgrade --apply`) refuses it with exit code 2 and changes nothing. `init` copies that sample into every new vault, so changing it is a deliberate act: name it, `--vault vault` (`agent-settings --apply` and `mcp-config --write` refuse the sample even then). Dry runs (`minutes --dry-run`, `examples remove --dry-run`) count as reads. A read leaves nothing behind in the sample either: `graph query` answers from memory there instead of refreshing `.kit/graph.sqlite`, and `proposals list` or `show` creates no `.kit/proposals/`.
 
 `validate` warns once per note that uses a property alias from `99-system/ontology.yml` and names the rename, for example ``rename `attendees` to `people` ``. `validate --fix-aliases` lists each such note and the renames it would make, and writes nothing; `--fix-aliases --apply` makes them. It changes only the key of the top-level frontmatter line: the value, a trailing comment, quoting, the order of keys, line endings and a byte-order mark stay as they are, and the rest of the note is untouched. A note that sets both an alias and its canonical name (`attendees` and `people`), or two aliases of one name (`assignee` and `responsible`), is refused and listed for you to merge by hand; the run then exits 1. So is a note reached through a symbolic link (the write would replace the link with a copy). An alias onto or away from `sensitivity` is never listed: the ontology reserves that name, every reader ignores such an alias and judges the line as written ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)), and plain `validate` names it. While the vault's `ontology.yml` cannot be parsed, `--fix-aliases` renames nothing, since the readers fall back to the kit's own alias table. A note that cannot be written (read-only, or locked by another program on Windows) is listed and left as it was, the others are still renamed, and the run exits 1. Notes in the template folder are left alone, as `validate` does not check them. A second run finds nothing to do and writes nothing. Value aliases (`health: amber`) are reported, not rewritten. `--apply` without `--fix-aliases` is a usage error.
 

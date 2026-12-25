@@ -59,7 +59,7 @@ REFUSES = {
     "cmd_validate": [["validate", "--fix-aliases"], ["validate", "--fix-aliases", "--apply"]],
 }
 # The commands that diagnose or repair such a vault (tested below), and those that take none.
-EXEMPT = {"cmd_doctor", "cmd_init", "cmd_config_migrate", "cmd_llm_smoke", "cmd_test"}
+EXEMPT = {"cmd_upgrade", "cmd_doctor", "cmd_init", "cmd_config_migrate", "cmd_llm_smoke", "cmd_test"}
 
 
 def main(*args: str) -> tuple[int, str, str]:
@@ -350,7 +350,9 @@ class WhoWritesIt(_Vault):
     def test_migrate_raises_an_older_number_keeping_other_keys(self):
         self.lock('{"schema": 1, "kit": "0.1.0", "later": ["x"]}')
         self.assertEqual(main("config", "migrate", "--apply", "--vault", str(self.v))[0], 0)
-        self.assertEqual(self.recorded(self.v), {"schema": 2, "kit": kitlib.KIT_VERSION, "later": ["x"]})
+        lock = self.recorded(self.v)
+        self.assertRegex(lock.pop("upgrade"), r"^\d{8}T\d{6}-[0-9a-f]{8}$", "the run `upgrade --rollback` undoes (#141)")
+        self.assertEqual(lock, {"schema": 2, "kit": kitlib.KIT_VERSION, "later": ["x"], "migrations": ["schema-number"]})
 
     def test_migrate_refuses_a_newer_or_broken_one(self):
         write(self.v, kitlib.LEGACY_CONFIG_REL, CONFIG)
