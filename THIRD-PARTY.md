@@ -40,7 +40,9 @@ differ and some are not OSI-style open source:
 | Model | Licence | Note |
 |---|---|---|
 | MiniCPM5-2B (default) | Apache-2.0 | The kit's recommended default. |
-| Qwen3.5-2B | Apache-2.0 | Stronger in German. |
+| Nanbeige4.3-3B | Apache-2.0 | For German notes on small machines. |
+| Muse Glimmer 1.5 30B | Apache-2.0 | For machines with 32 GB or more. |
+| Qwen3.5-2B | Apache-2.0 | Alibaba; not recommended with thinking on ([docs/models.md](docs/models.md)). |
 | Gemma 4 E2B | Apache-2.0 | Google; [Gemma 4 has its own licence page](https://ai.google.dev/gemma/docs/gemma_4_license). Earlier Gemma models are under the Gemma Terms of Use. |
 | Granite 4.2 3B | Apache-2.0 | IBM; enterprise documentation. |
 | Ministral 3 | check the current release | Mistral has shipped both Apache-2.0 and research-only licences; verify per release. |

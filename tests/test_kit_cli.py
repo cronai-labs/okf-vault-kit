@@ -417,6 +417,13 @@ class KitCliGraphAndRecon(unittest.TestCase):
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
+    def test_llm_ask_names_the_answer_language(self):
+        """Small models answered German questions in English without it (evals/models/README.md)."""
+        r = run("llm", "ask", "search relaunch", "--vault", str(VAULT), "--search-provider", "naive", "--dry-run")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        system = r.stdout.split("--- system ---", 1)[1].split("--- user ---", 1)[0]
+        self.assertIn("Answer in the language of the question.", system)
+
     def test_llm_ask_graph_dry_run(self):
         r = run("llm", "ask", "who owns the search relaunch", "--vault", str(VAULT), "--graph", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)

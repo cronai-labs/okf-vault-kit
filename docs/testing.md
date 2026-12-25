@@ -54,7 +54,7 @@ Last real-model run, 2026-11-25, `minicpm5-2b` in LM Studio on macOS with `KIT_E
 
 - The official Obsidian CLI needs a running desktop app with a registered vault; the `cli` backend is tested against a stub that records the exact argv. Run `obsidian version` manually after registering.
 - Bases views are validated structurally (YAML, named views, columns declared), not rendered — Obsidian is the only renderer. Open the dashboard once after editing a `.base`.
-- Model quality: `test_e2e_llm.py` sets a floor (instruction following, grounded answer, tool call), not a benchmark. Use `qmd bench` for retrieval quality and compare models by hand.
+- Model quality: `test_e2e_llm.py` sets a floor (instruction following, grounded answer, tool call), not a benchmark. Use `qmd bench` for retrieval quality and [evals/models](../evals/models/README.md) to compare chat models; its answers still have to be read by hand.
 - Your coding agent's own settings: the suite tests the bridge, and a coding agent's own file and shell tools never go through it. What they can read depends on the agent's settings, its version and your OS — check it with the canary run below.
 
 ## Canary: check your own agent settings
