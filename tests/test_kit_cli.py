@@ -175,7 +175,7 @@ class KitCli(unittest.TestCase):
             r = run("init", "--target", str(target), "--actor", "human:tester", "--no-qmd")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertTrue((target / "index.md").exists())
-            text = (target / "90-templates/meeting.md").read_text(encoding="utf-8")
+            text = (target / "templates/meeting.md").read_text(encoding="utf-8")
             self.assertIn("human:tester", text); self.assertNotIn("human:me", text)
             # The ACTOR is `by: human:me` in frontmatter. The token also appears in the prose of
             # 99-system/getting-started.md, whose job is to tell the reader to replace it — a blind
@@ -183,7 +183,7 @@ class KitCli(unittest.TestCase):
             # notes on a later --force. So: no actor left anywhere, and the instruction intact. (#10)
             for p in kitlib.iter_markdown(target):
                 self.assertNotIn("by: human:me", p.read_text(encoding="utf-8"), p)
-            guide = (target / "99-system/getting-started.md").read_text(encoding="utf-8")
+            guide = (target / "system/getting-started.md").read_text(encoding="utf-8")
             self.assertIn("Replace `human:me` with your own actor id", guide,
                           "init rewrote the instruction that tells the reader what to replace")
             self.assertEqual(kitlib.validate_okf(target).errors, [])
@@ -1037,7 +1037,7 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
     def init_from(self, template: Path, target: Path, *extra: str) -> None:
         import kit
         with mock.patch.object(kit, "TEMPLATE_VAULT", template), contextlib.redirect_stdout(io.StringIO()):
-            self.assertEqual(kit.main(["init", "--target", str(target), "--no-qmd", *extra]), 0)
+            self.assertEqual(kit.main(["init", "--target", str(target), "--no-qmd", "--layout", "numbered", *extra]), 0)
 
     def template_with(self, files: dict[str, str]) -> Path:
         template = self.tmp / "template"

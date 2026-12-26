@@ -30,9 +30,9 @@ uv run kit.py doctor
 uv run kit.py init --target ~/Notes/vault --actor human:yourhandle
 ```
 
-Copies the template, stamps your actor id into every `generated.by`, writes the OKF `index.md`, and — if `qmd` is already installed — registers the vault as a qmd collection.
+Copies the template, stamps your actor id into every `generated.by`, writes the OKF `index.md`, and — if `qmd` is already installed — registers the vault as a qmd collection. The folders are called `home`, `projects`, `people` and so on; add `--layout numbered` for `00-home`, `03-projects`, `05-people`, which sort in a fixed order everywhere.
 
-Open the folder in Obsidian (**Open folder as vault**), press `Ctrl/Cmd + D`, and read `99-system/getting-started.md` inside the vault. Ten minutes.
+Open the folder in Obsidian (**Open folder as vault**), press `Ctrl/Cmd + D`, and read `system/getting-started.md` inside the vault. Ten minutes.
 
 ## 3. Local search with qmd
 

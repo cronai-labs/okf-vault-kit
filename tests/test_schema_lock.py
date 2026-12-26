@@ -307,8 +307,8 @@ class WhoWritesIt(_Vault):
         code, _, err = main("init", "--target", str(target), "--no-qmd")
         self.assertEqual(code, 0, err)
         lock = self.recorded(target)
-        self.assertIn("90-templates/meeting.md", lock.pop("files"), "what the next upgrade compares with (#141)")
-        self.assertEqual(lock, {"schema": PLAIN, "kit": kitlib.KIT_VERSION})
+        self.assertIn("90-templates/meeting.md", lock.pop("files"), "what the next upgrade compares with (#141), by the template's names")
+        self.assertEqual(lock, {"schema": kitlib.LAYOUT_SCHEMA, "kit": kitlib.KIT_VERSION}, "kit 0.4 does not protect `people`")
         self.assertEqual(main("doctor", "--check", "--vault", str(target))[0], 0)
 
     def test_init_force_refuses_a_vault_it_does_not_know_and_keeps_an_older_number(self):

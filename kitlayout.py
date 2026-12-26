@@ -521,6 +521,10 @@ def plan(root: Path, to: str, show_confidential: bool = False) -> tuple[Plan | N
     config = _config(root, moves)
     step.changes += [config, *_git_rules(root, moves)]
     ours = {c.rel: c.after.data for c in step.changes}
+    was = kitlib.vault_layout(root)
+    lock = kitupgrade.read_state(root, kitlib.LOCK_REL)
+    become, files = kitupgrade.renamed_own_files(lambda rel: kitupgrade.read_state(root, rel), kitupgrade._lock_data(lock).get("files"),
+                                                 was, {role: moves.then(was[role]) for role in kitlib.ROLES})
 
     def name(rel: str) -> str:
         return "a confidential file (--show-confidential names it)" if kitupgrade.shown(root, rel, list(moves.items()), show_confidential) is None else moves.then(rel)
@@ -544,7 +548,7 @@ def plan(root: Path, to: str, show_confidential: bool = False) -> tuple[Plan | N
             notes += [f"not looked at: {name(rel)} is not UTF-8"] if known else []
             continue
         private = any(kitlib.is_private_dir(p) and p != ".obsidian" for p in rel.split("/")[:-1])
-        new = text if private or rel in ours else _rewritten(rel, text, moves)
+        new = become[rel].decode("utf-8") if rel in become else text if private or rel in ours else _rewritten(rel, text, moves)
         if new != text:
             before = kitupgrade.read_state(root, rel)
             if before.data != data:
@@ -566,9 +570,8 @@ def plan(root: Path, to: str, show_confidential: bool = False) -> tuple[Plan | N
     listed = ", ".join(f"{a} → {b}" for a, b in moves.items())
     step.lines += [(f"renamed {len(moves)} folder(s): {listed}", f"would rename {len(moves)} folder(s): {listed}"),
                    (f"rewrote the paths in {len(done)} file(s)", f"would rewrite the paths in {len(done)} file(s)")]
-    lock = kitupgrade.read_state(root, kitlib.LOCK_REL)
     number = max(kitlib.LAYOUT_SCHEMA, kitlib.vault_schema(root).number or 0)
-    return Plan([step], number, lock, moves=list(moves.items())), notes, left
+    return Plan([step], number, lock, files or None, list(moves.items())), notes, left
 
 
 def _config(root: Path, moves: Names) -> Change:

@@ -763,9 +763,62 @@ def _history() -> dict[str, list[str]]:
         return {}                        # a wheel has neither the template nor this
 
 
+# The template names its folders with numbers, and that is also how the kit knows them in it: `05-people` is only ever
+# the folder, `people` is a word as well. What a vault gets is the template in its own names, prose included.
+_NUMBERED = re.compile(rf"(?<![\w-])(?:{'|'.join(n for role, n in kitlib.ROLES.items() if n != role)})(?![\w-])")
+_PLAIN_NAME = re.compile(r"\w[\w.-]*")
+
+
+def folder_names(paths: Any) -> dict[str, str]:
+    """{the template's name of a folder: this vault's}, from a layout. Without those the template cannot be written for:
+    in a name with a space or a folder below another one, its links would lead nowhere."""
+    return {n: paths[role] for role, n in kitlib.ROLES.items() if n != role and _PLAIN_NAME.fullmatch(paths[role])}
+
+
+def in_names(text: str, names: dict[str, str]) -> str | None:
+    """A path or a file of the template with a vault's folder names, or None when it names a folder `names` does not have."""
+    if any(n not in names for n in _NUMBERED.findall(text)):
+        return None
+    return _NUMBERED.sub(lambda m: names[m.group(0)], text)
+
+
+def shipped(rel: str, names: dict[str, str], template: Path | None = None) -> tuple[str, bytes] | None:
+    """(where a file of the template is in a vault with these names, what this kit ships there), or None."""
+    data, place = ((template or TEMPLATE) / rel).read_bytes(), in_names(rel, names)
+    try:
+        text = in_names(data.decode("utf-8"), names)
+    except UnicodeDecodeError:
+        return None if place is None else (place, data)
+    return None if place is None or text is None else (place, text.encode("utf-8"))
+
+
 def record_files(root: Path) -> dict[str, str]:
-    """What `init` records after it copied the template: each own file as this kit ships it."""
-    return {rel: fingerprint((TEMPLATE / rel).read_bytes()) for rel in own_files() if (Path(root) / rel).is_file()}
+    """What `init` records after it copied the template: each own file as this kit ships it to this vault. Recorded under
+    the template's name for it, which stays when a folder is renamed."""
+    names = folder_names(kitlib.vault_layout(root))
+    return {rel: fingerprint(ship[1]) for rel in own_files() if (ship := shipped(rel, names)) and (Path(root) / ship[0]).is_file()}
+
+
+def renamed_own_files(read: Callable[[str], State], recorded: dict[str, str] | None, was: Any,
+                      then: Any) -> tuple[dict[str, bytes], dict[str, str]]:
+    """For a rename of folders, from layout `was` to `then`: ({where an own file nobody edited is now: what it becomes}, what
+    to record). So these files get the new names in their prose too, and the next upgrade still knows which were edited."""
+    old, new = folder_names(was), folder_names(then)
+    become, files = {}, dict(recorded or {})
+    for rel in own_files() if TEMPLATE.is_dir() else ():
+        before, after = shipped(rel, old), shipped(rel, new)
+        if before is None or after is None:
+            continue
+        ours = fingerprint(before[1])
+        known = files.get(rel) or (ours if ours in _history().get(rel, []) else None)
+        now = read(before[0])
+        if now.data is not None and fingerprint(now.data) == ours:
+            handle = m.group(1) if (m := _ACTOR.search(now.data)) else b"human:me"
+            become[before[0]] = _like(after[1], now.data, handle)
+            known = ours
+        if known == ours:
+            files[rel] = fingerprint(after[1])
+    return become, files
 
 
 def _like(new: bytes, old: bytes | None, actor: bytes) -> bytes:
@@ -796,36 +849,39 @@ def own_files_step(view: View, recorded: dict[str, str] | None) -> tuple[Step | 
     if not TEMPLATE.is_dir():
         return None, recorded
     step = Step("own-files")
-    layout = kitlib.vault_layout(view.root)
-    if renamed := [r for r, name in kitlib.ROLES.items() if layout[r] != name]:
-        # Their links name the numbered folders, so written into this vault they would be broken.
-        step.notes.append(f"the kit's templates and system notes are not updated: this vault has its own folder name for "
-                          f"{', '.join(renamed)}, which their links do not know yet (#113)")
-        return step, recorded
+    names = folder_names(kitlib.vault_layout(view.root))
     states: dict[str, State] = {}
+    ships_: dict[str, tuple[str, bytes]] = {}
+    left = 0
     for rel in own_files():
+        if (ship := shipped(rel, names)) is None:
+            left += 1
+            continue
         try:
-            states[rel] = view.read(rel)
+            states[rel], ships_[rel] = view.read(ship[0]), ship
         except Refused as exc:
             step.notes.append(f"left alone: {exc}")
+    if left:
+        step.notes.append(f"{left} of the kit's own files are not updated: they name a folder that this vault calls by a name with a "
+                          "space in it, or keeps in another folder")
     handles = [m.group(1) for s in states.values() if s.data and (m := _ACTOR.search(s.data)) and m.group(1) != b"human:me"]
     actor = max(sorted(set(handles)), key=handles.count) if handles else b"human:me"
     files = dict(recorded or {})
     said: dict[str, list[str]] = {}
     for rel, now in states.items():
-        ships = (TEMPLATE / rel).read_bytes()
+        place, ships = ships_[rel]
         new = fingerprint(ships)
         verdict = _judge(rel, now, new, files.get(rel))
         after = State(_like(ships, now.data, actor), now.mode)
         if verdict in ("update", "add"):
-            step.changes.append(Change(rel, now, after))
+            step.changes.append(Change(place, now, after))
         elif verdict == "both":
-            beside = view.read(rel + NEW_SUFFIX)
+            beside = view.read(place + NEW_SUFFIX)
             if beside.data is not None and fingerprint(beside.data) not in (new, files.get(rel)):
-                step.notes.append(f"left alone: {rel}{NEW_SUFFIX} was edited; merge it into {rel} and delete it, then upgrade again")
+                step.notes.append(f"left alone: {place}{NEW_SUFFIX} was edited; merge it into {place} and delete it, then upgrade again")
                 continue
-            step.changes.append(Change(rel + NEW_SUFFIX, beside, after))
-        said.setdefault(verdict, []).append(rel)
+            step.changes.append(Change(place + NEW_SUFFIX, beside, after))
+        said.setdefault(verdict, []).append(place)
         files[rel] = new
     for verdict, done, todo in (("update", "updated", "would update"), ("add", "added", "would add")):
         if rels := said.get(verdict):
@@ -850,7 +906,7 @@ def own_files_state(root: Path) -> str:
     if step is None:
         return "ok — the kit's templates and system notes are up to date, or changed by you"
     if not step.lines:
-        return "not checked — this vault has its own folder names (#113)" if "folder name" in step.notes[0] else "some left alone (`kit.py upgrade` says why)"
+        return "some left alone (`kit.py upgrade` says why)"
     return f"{len(step.changes)} to update, `kit.py upgrade` shows them" if step.changes else "ok — `kit.py upgrade` records their versions"
 
 

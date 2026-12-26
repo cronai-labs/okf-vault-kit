@@ -35,9 +35,9 @@ The same file declares which folders and files are confidential as a whole, what
 ```yaml
 # <vault>/.okf-vault-kit.yaml
 confidentiality:
-  confidential_folders: ["05-people"]
-  confidential_paths: ["08-resources/exports/*.csv"]
-  open_folders: ["04-areas", "07-knowledge"]      # optional: everything else is confidential
+  confidential_folders: ["people"]
+  confidential_paths: ["resources/exports/*.csv"]
+  open_folders: ["areas", "knowledge"]      # optional: everything else is confidential
 ```
 
 `auto` takes the first provider that reports itself usable. That is what makes a locked-down
@@ -77,7 +77,8 @@ mean touching `kit.py`.
 ## Folder roles: your own folder names
 
 The kit works by what a folder is for. It knows each role under two names, `05-people` and `people`, and
-takes the numbered one unless only the plain one is there. If you call a folder something else, say so:
+takes the numbered one unless only the plain one is there. `init` gives a new vault the plain names and
+writes them into this block. If you call a folder something else, say so:
 
 ```yaml
 # <vault>/.okf-vault-kit.yaml
@@ -191,7 +192,8 @@ bridge and commit your own changes first.
 
 Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders, and
 until then they protect the old names only. A scheduled VaultOre workflow in a renamed folder has to be
-approved again. `kit.py upgrade` does not update the templates and system notes of a vault with plain names yet.
+approved again. The kit's own templates, system notes and views that you did not change get the new names in
+their text as well, and `kit.py upgrade` keeps them up to date under either kind of names.
 
 **On another computer**, `git pull` renames what git knows. Files it leaves out stay behind there in the old
 folder. Git still leaves them out, but the kit's confidentiality rules name the new folder only: move them
@@ -239,8 +241,9 @@ It does three things:
 
 The lock file records what the kit last wrote, which is how it knows. For a vault made with a kit up to
 0.4 it compares with the released versions. Your handle (`human:you`) and line endings do not count as
-changes. A vault with [its own folder names](#folder-roles-your-own-folder-names) keeps its files as they
-are for now, since the kit's versions link to the numbered folders (#113).
+changes. The kit's versions are written with the names your folders have, also
+[names of your own](#folder-roles-your-own-folder-names). Only a file that names a folder whose name has a
+space in it, or that lies in another folder, is left as it is, and `upgrade` says so.
 
 **Checked before it is written.** The result is put together in a private temporary folder and
 validated there. If `validate` would report an error it does not report now, nothing is written (`--force`
@@ -275,12 +278,12 @@ qmd embed                                            # vectors for new/changed c
 qmd search "latency"                                 # BM25, instant, no models
 qmd vsearch "how do we combine keyword and semantic results"   # vector
 qmd query "why did we pick qmd"                      # hybrid + expansion + re-rank; --no-rerank is faster on CPU
-qmd get "07-knowledge/hybrid-search.md"              # read; supports :line:count and #docid
+qmd get "knowledge/hybrid-search.md"              # read; supports :line:count and #docid
 qmd search "pilot" --format json -n 10               # for scripts and agents; also csv|md|xml|files
 qmd status · qmd cleanup · qmd bench <fixture.json>  # health · cache · retrieval quality
 ```
 
-**Configuration** lives in `~/.config/qmd/index.yml` (a commented starter is in [`config/qmd/index.example.yml`](../config/qmd/index.example.yml)). Notable keys: `ignore:` globs per collection (keep `09-archive/**` and `.obsidian/**` out), `models:` overrides, per-collection `update:` hooks (e.g. `git pull`). `qmd init` creates a **project-local** index in `.qmd/`, which qmd finds by walking up from the working directory. The e2e tests take a different route — they redirect `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` into a temp directory, so your real index is never touched ([testing.md](testing.md)). Checked-in `.qmd` configs are trust-gated; `QMD_TRUST_LOCAL_CONFIG=1` allows them in CI.
+**Configuration** lives in `~/.config/qmd/index.yml` (a commented starter is in [`config/qmd/index.example.yml`](../config/qmd/index.example.yml)). Notable keys: `ignore:` globs per collection (keep `archive/**` and `.obsidian/**` out), `models:` overrides, per-collection `update:` hooks (e.g. `git pull`). `qmd init` creates a **project-local** index in `.qmd/`, which qmd finds by walking up from the working directory. The e2e tests take a different route — they redirect `XDG_CONFIG_HOME`/`XDG_CACHE_HOME` into a temp directory, so your real index is never touched ([testing.md](testing.md)). Checked-in `.qmd` configs are trust-gated; `QMD_TRUST_LOCAL_CONFIG=1` allows them in CI.
 
 **Metadata filters**: notes may carry a `qmd: { metadata: {...} }` frontmatter block and every search surface accepts a JSON filter (`--filter '{"key":"status","operator":"eq","value":"stable"}'`). The vault's OKF frontmatter is *not* automatically the qmd metadata namespace; add the block to notes where you want typed filtering.
 
@@ -296,13 +299,13 @@ Shipped with Obsidian 1.12 (February 2026), in the standard desktop release sinc
 
 ```bash
 obsidian files                                          # list notes
-obsidian read file="03-projects/search-relaunch"
-obsidian create name="02-meetings/2026-09-14-sync" template="meeting" silent
-obsidian append file="03-projects/search-relaunch" content="- 2026-09-14 — benchmark scheduled"
+obsidian read file="projects/search-relaunch"
+obsidian create name="meetings/2026-09-14-sync" template="meeting" silent
+obsidian append file="projects/search-relaunch" content="- 2026-09-14 — benchmark scheduled"
 obsidian daily:append content="- [ ] call legal — me, due 2026-09-15"
-obsidian property:set name="health" value="green" file="03-projects/search-relaunch"
+obsidian property:set name="health" value="green" file="projects/search-relaunch"
 obsidian search query="latency" limit=10
-obsidian backlinks file="07-knowledge/hybrid-search"
+obsidian backlinks file="knowledge/hybrid-search"
 obsidian tasks daily todo
 ```
 
@@ -316,7 +319,7 @@ A third-party, file-based CLI that predates the official one. Works without the 
 brew tap yakitrak/yakitrak && brew install yakitrak/yakitrak/obsidian-cli      # macOS / Linux
 scoop bucket add scoop-yakitrak https://github.com/yakitrak/scoop-yakitrak.git && scoop install obsidian-cli   # Windows
 obsidian-cli set-default "vault"
-obsidian-cli create "02-meetings/2026-09-14-sync" --content "# Sync"
+obsidian-cli create "meetings/2026-09-14-sync" --content "# Sync"
 obsidian-cli search "latency"
 obsidian-cli move "old-name" "new-name"      # rewrites links
 ```
@@ -347,7 +350,7 @@ uv run mcp/vault_bridge.py --backend cli --vault-name "vault"          # MCP ser
 
 Every vault command acts on `--vault`, else on `KIT_VAULT`, else on the kit's own sample vault (`vault/` in the checkout). The sample is a fallback for reading only: a command that reads it says so in one line on stderr, and a command that writes (`index`, `log`, `minutes`, `examples remove`, `graph build`, `graph query --rebuild`, `reconcile --apply`, `todos --digest` or `--sync-done`, `proposals apply` or `reject`, `validate --fix-aliases --apply`, `agent-settings --apply`, `config migrate --apply`, `upgrade --apply`) refuses it with exit code 2 and changes nothing. `init` copies that sample into every new vault, so changing it is a deliberate act: name it, `--vault vault` (`agent-settings --apply` and `mcp-config --write` refuse the sample even then). Dry runs (`minutes --dry-run`, `examples remove --dry-run`) count as reads. A read leaves nothing behind in the sample either: `graph query` answers from memory there instead of refreshing `.kit/graph.sqlite`, and `proposals list` or `show` creates no `.kit/proposals/`.
 
-`validate` warns once per note that uses a property alias from `99-system/ontology.yml` and names the rename, for example ``rename `attendees` to `people` ``. `validate --fix-aliases` lists each such note and the renames it would make, and writes nothing; `--fix-aliases --apply` makes them. It changes only the key of the top-level frontmatter line: the value, a trailing comment, quoting, the order of keys, line endings and a byte-order mark stay as they are, and the rest of the note is untouched. A note that sets both an alias and its canonical name (`attendees` and `people`), or two aliases of one name (`assignee` and `responsible`), is refused and listed for you to merge by hand; the run then exits 1. So is a note reached through a symbolic link (the write would replace the link with a copy). An alias onto or away from `sensitivity` is never listed: the ontology reserves that name, every reader ignores such an alias and judges the line as written ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)), and plain `validate` names it. While the vault's `ontology.yml` cannot be parsed, `--fix-aliases` renames nothing, since the readers fall back to the kit's own alias table. A note that cannot be written (read-only, or locked by another program on Windows) is listed and left as it was, the others are still renamed, and the run exits 1. Notes in the template folder are left alone, as `validate` does not check them. A second run finds nothing to do and writes nothing. Value aliases (`health: amber`) are reported, not rewritten. `--apply` without `--fix-aliases` is a usage error.
+`validate` warns once per note that uses a property alias from `system/ontology.yml` and names the rename, for example ``rename `attendees` to `people` ``. `validate --fix-aliases` lists each such note and the renames it would make, and writes nothing; `--fix-aliases --apply` makes them. It changes only the key of the top-level frontmatter line: the value, a trailing comment, quoting, the order of keys, line endings and a byte-order mark stay as they are, and the rest of the note is untouched. A note that sets both an alias and its canonical name (`attendees` and `people`), or two aliases of one name (`assignee` and `responsible`), is refused and listed for you to merge by hand; the run then exits 1. So is a note reached through a symbolic link (the write would replace the link with a copy). An alias onto or away from `sensitivity` is never listed: the ontology reserves that name, every reader ignores such an alias and judges the line as written ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)), and plain `validate` names it. While the vault's `ontology.yml` cannot be parsed, `--fix-aliases` renames nothing, since the readers fall back to the kit's own alias table. A note that cannot be written (read-only, or locked by another program on Windows) is listed and left as it was, the others are still renamed, and the run exits 1. Notes in the template folder are left alone, as `validate` does not check them. A second run finds nothing to do and writes nothing. Value aliases (`health: amber`) are reported, not rewritten. `--apply` without `--fix-aliases` is a usage error.
 
 `policy export` and `agent-settings claude-code` turn the vault's policy into a coding agent's own read restrictions: the export lists every confidential folder, path rule and file as the vault spells them, and the generator merges matching `Read(...)` deny rules, `sandbox.filesystem.denyRead` entries and the sandbox switches into the vault's `.claude/settings.json`, and write-protects `.okf-vault-kit.yaml`, `.okf-vault-kit.lock` and its own manifest against the agent's shell and file tools, and denies `.kit/` (machine state) whole to reads (dry run by default, `--apply` to write, `--check` for CI, `--remove` to undo, `.git` denied unless `--allow-git`). With `open_folders` declared it writes allow-open settings instead: the vault denied to the sandbox, the open folders allowed, what is confidential inside them denied one by one, and a PreToolUse guard written inline into `settings.json` that refuses the agent's file tools anywhere outside the open folders, for writes as well as reads. `kit.py doctor` reports drift, and a guard that is missing, altered or switched off. What each entry is, what it does not cover, and what was tested: [security.md §5](security.md#generated-from-the-vault-kitpy-agent-settings-claude-code) and [allow-open mode](security.md#allow-open-mode).
 

@@ -588,6 +588,81 @@ class TheCommand(_Vault):
         self.assertEqual(tree(self.v), before)
 
 
+class NewVaults(_Vault):
+    """`init` writes the plain names, and what the kit ships speaks them too (#113)."""
+    NUMBER = re.compile("|".join(n for role, n in kitlib.ROLES.items() if n != role))
+
+    def init(self, name: str, *flags: str) -> Path:
+        target = self.v.parent / name
+        code, _, err = main("init", "--target", str(target), "--no-qmd", *flags)
+        self.assertEqual(code, 0, err)
+        return target
+
+    def test_plain_names_from_the_start(self):
+        v = self.init("plain")
+        for rel, (data, _) in tree(v).items():
+            if rel != LOCK:
+                self.assertNotRegex(rel + "\n" + data.decode("utf-8", "replace"), self.NUMBER, rel)
+        self.assertEqual({p.name for p in v.iterdir() if p.is_dir() and p.name[0] != "."}, {r for r, n in kitlib.ROLES.items() if r != n})
+        self.assertEqual(main("validate", "--strict", "--vault", str(v))[0], 0)
+        self.assertEqual(main("doctor", "--check", "--vault", str(v))[0], 0)
+        self.assertEqual(kitlib.vault_schema(v).number, kitlib.LAYOUT_SCHEMA)
+        self.assertIn("nothing to do", main("upgrade", "--vault", str(v))[1])
+        self.assertIn("nothing to do", main("layout", "--to", "plain", "--vault", str(v))[1])
+
+    def test_numbered_on_request_and_both_ways_between_them(self):
+        """The same vault, whether made with a kind of names or renamed to it: prose, history of kit files and all."""
+        made = {kind: tree(self.init(kind, "--layout", kind, "--collection", "c")) for kind in kitlayout.TARGETS}
+        self.assertIn("05-people/alex-example.md", made["numbered"])
+        self.assertEqual(kitlib.vault_schema(self.v.parent / "numbered").number, 2, "as every vault up to kit 0.4")
+        own = set(kitupgrade.own_files())
+        for kind, other in (("numbered", "plain"), ("plain", "numbered")):
+            with self.subTest(to=other):
+                v = self.v.parent / kind
+                code, _, err = main("layout", "--to", other, "--apply", "--vault", str(v))
+                self.assertEqual(code, 0, err)
+                now, names = tree(v), kitupgrade.folder_names(kitlib.vault_layout(v))
+                for rel in own:
+                    place = kitupgrade.in_names(rel, names)
+                    self.assertEqual(now[place][0], made[other][place][0], place)
+                files = [json.loads(t[LOCK][0])["files"] for t in (now, made[other])]
+                self.assertEqual(files[0], files[1])
+                self.assertIn("nothing to do", main("upgrade", "--vault", str(v))[1])
+                self.assertEqual(main("validate", "--strict", "--vault", str(v))[0], 0)
+
+    def test_a_kit_file_you_changed_is_still_yours_after_a_rename(self):
+        v = self.init("v", "--layout", "numbered")
+        write(v, "90-templates/meeting.md", (v / "90-templates/meeting.md").read_text(encoding="utf-8") + "MINE [x](../05-people/alex-example.md)\n")
+        (v / "99-system/getting-started.md").unlink()
+        self.assertEqual(main("layout", "--to", "plain", "--apply", "--vault", str(v))[0], 0)
+        self.assertIn("MINE [x](../people/alex-example.md)", (v / "templates/meeting.md").read_text(encoding="utf-8"))
+        self.assertIn("nothing to do", main("upgrade", "--vault", str(v))[1], "neither a conflict nor a file that comes back")
+
+    def test_init_into_a_vault_that_has_names(self):
+        v = self.init("v", "--layout", "numbered")
+        shutil.rmtree(v / "08-resources")
+        self.init("v", "--force")
+        self.assertTrue((v / "08-resources").is_dir())
+        self.assertFalse((v / "people").exists() or (v / "resources").exists())
+        before = tree(v)
+        code, _, err = main("init", "--target", str(v), "--no-qmd", "--force", "--layout", "plain")
+        self.assertEqual((code, tree(v) == before), (1, True))
+        self.assertIn("layout --to plain", err)
+        p = self.init("p")
+        self.init("p", "--force")
+        self.assertFalse((p / "05-people").exists())
+
+    def test_init_into_notes_that_are_there(self):
+        """An Obsidian vault of someone's own: the new folders get plain names, and what is there stays."""
+        v = self.v.parent / "mine"
+        write(v, "ideas/a.md", "x")
+        self.init("mine", "--force")
+        self.assertTrue((v / "people").is_dir())
+        self.assertEqual((v / "ideas/a.md").read_text(encoding="utf-8"), "x")
+        self.assertEqual(kitlib.vault_schema(v).number, kitlib.LAYOUT_SCHEMA)
+        self.assertTrue(kitlib.vault_layout(v).declared)
+
+
 class StoppedAnywhere(unittest.TestCase):
     """At each rename and each write: the vault is as it was, or completely renamed, or refused and repaired."""
 

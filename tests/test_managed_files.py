@@ -143,17 +143,32 @@ class ThreeWays(_Own):
             self.assertEqual(self.read(SYS), new.replace(b"by: human:me", now).replace(b"\n", b"\r\n"))
             was = now
 
-    def test_a_vault_with_its_own_folder_names_is_told_and_left_alone(self):
+    def test_a_vault_with_its_own_folder_names_is_updated_in_them(self):
         (self.v / "90-templates").rename(self.v / "forms")
         write(self.v, kitlib.CONFIG_REL, "layout:\n  templates: forms\n")
-        self.ship(TPL)
-        code, out, _ = self.upgrade("--apply")
-        self.assertEqual(code, 0)
-        self.assertIn("its own folder name for templates", out)
+        new = self.ship(TPL, "\nSee [t](../90-templates/daily.md) in `90-templates/`.\n")
+        code, _, err = self.upgrade("--apply")
+        self.assertEqual(code, 0, err)
         self.assertFalse((self.v / TPL).exists())
-        code, out, _ = self.upgrade("--apply")
-        self.assertIn("nothing to do", out)
-        self.assertIn("its own folder name", out, "said every time, since it is not up to date")
+        self.assertEqual(self.read("forms/meeting.md"), new.replace(b"90-templates", b"forms"))
+        self.assertIn(b"forms", self.read("99-system/conventions.md"))
+        self.assertIn("nothing to do", self.upgrade("--apply")[1])
+        write(self.v, "forms/meeting.md", "mine\n")
+        self.ship(TPL, "\nNewer.\n")
+        self.assertIn(f"forms/meeting.md{kitupgrade.NEW_SUFFIX}", self.upgrade("--apply")[1])
+        self.assertEqual(self.read("forms/meeting.md"), b"mine\n")
+
+    def test_a_name_the_templates_links_could_not_follow_is_told_and_left_alone(self):
+        (self.v / "90-templates").rename(self.v / "my forms")
+        write(self.v, kitlib.CONFIG_REL, "layout:\n  templates: my forms\n")
+        before = self.read("my forms/meeting.md")
+        self.ship(TPL)
+        for _ in range(2):
+            code, out, _ = self.upgrade("--apply")
+            self.assertEqual(code, 0)
+            self.assertRegex(out, r"\d+ of the kit's own files are not updated")
+        self.assertEqual(self.read("my forms/meeting.md"), before)
+        self.assertFalse((self.v / TPL).exists())
 
     def test_a_link_in_the_place_of_a_file_is_left_alone_and_the_rest_goes_on(self):
         (self.v / TPL).rename(self.v / "mine.md")
