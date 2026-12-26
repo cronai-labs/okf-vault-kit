@@ -1,5 +1,5 @@
 {
-  "attachmentFolderPath": "08-resources/attachments",
+  "attachmentFolderPath": "resources/attachments",
   "alwaysUpdateLinks": true,
   "useMarkdownLinks": true,
   "newLinkFormat": "relative",
@@ -7,6 +7,6 @@
   "showFrontmatter": true,
   "spellcheck": true,
   "userIgnoreFilters": [
-    "09-archive/"
+    "archive/"
   ]
 }

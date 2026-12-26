@@ -36,7 +36,7 @@ class Ontology(unittest.TestCase):
         v = temp_vault()
         try:
             utf16 = "classes:\n  note: {}\n".encode("utf-16")
-            (v / "99-system/ontology.yml").write_bytes(utf16)
+            (v / "system/ontology.yml").write_bytes(utf16)
             (v / "context.jsonld").write_bytes(utf16)
             onto = kitgraph.load_ontology(v)
             self.assertEqual(onto.source, kitgraph.DEFAULT_ONTOLOGY)
@@ -61,18 +61,18 @@ class Ontology(unittest.TestCase):
     def test_detects_range_enum_required_and_unresolved(self):
         v = temp_vault()
         try:
-            (v / "03-projects/bad.md").write_text("---\ntype: project\ndescription: x\nhealth: purple\nowner: \"[Hybrid search](../07-knowledge/hybrid-search.md)\"\npeople: [Nobody Known, Alex Example]\n---\n", encoding="utf-8")
-            (v / "06-decisions/2026-09-20-orphan.md").write_text("---\ntype: decision\ndescription: x\nstate: open\n---\n", encoding="utf-8")
-            (v / "07-knowledge/legacy.md").write_text("---\ntype: concept\nsummary: old key\n---\n", encoding="utf-8")
+            (v / "projects/bad.md").write_text("---\ntype: project\ndescription: x\nhealth: purple\nowner: \"[Hybrid search](../knowledge/hybrid-search.md)\"\npeople: [Nobody Known, Alex Example]\n---\n", encoding="utf-8")
+            (v / "decisions/2026-09-20-orphan.md").write_text("---\ntype: decision\ndescription: x\nstate: open\n---\n", encoding="utf-8")
+            (v / "knowledge/legacy.md").write_text("---\ntype: concept\nsummary: old key\n---\n", encoding="utf-8")
             g = kitgraph.build_graph(v)
             codes = {(f.code, f.node) for f in g.findings}
-            self.assertIn(("enum_violation", "03-projects/bad.md"), codes)
-            self.assertIn(("range_violation", "03-projects/bad.md"), codes)
-            self.assertIn(("unresolved_ref", "03-projects/bad.md"), codes)
-            self.assertIn(("missing_required", "06-decisions/2026-09-20-orphan.md"), codes)   # date
-            self.assertIn(("decision_without_context", "06-decisions/2026-09-20-orphan.md"), codes)
-            self.assertIn(("property_alias", "07-knowledge/legacy.md"), codes)
-            self.assertEqual(g.nodes["07-knowledge/legacy.md"].props["description"], "old key", "property alias summary→description applied")
+            self.assertIn(("enum_violation", "projects/bad.md"), codes)
+            self.assertIn(("range_violation", "projects/bad.md"), codes)
+            self.assertIn(("unresolved_ref", "projects/bad.md"), codes)
+            self.assertIn(("missing_required", "decisions/2026-09-20-orphan.md"), codes)   # date
+            self.assertIn(("decision_without_context", "decisions/2026-09-20-orphan.md"), codes)
+            self.assertIn(("property_alias", "knowledge/legacy.md"), codes)
+            self.assertEqual(g.nodes["knowledge/legacy.md"].props["description"], "old key", "property alias summary→description applied")
             rep = kitgraph.ontology_report(g)
             self.assertTrue(rep.errors and rep.warnings)
         finally:
@@ -81,15 +81,15 @@ class Ontology(unittest.TestCase):
     def test_resolver_methods(self):
         g = kitgraph.build_graph(VAULT)
         r = kitgraph.Resolver(g.nodes, kitgraph.load_ontology(VAULT), "human:me")
-        self.assertEqual(r.resolve("[Alex Example](../05-people/alex-example.md)", ["person"], "03-projects/x.md")[0], "05-people/alex-example.md")
-        self.assertEqual(r.resolve("Alex", ["person"])[0], "05-people/alex-example.md", "unique first name resolves")
-        self.assertEqual(r.resolve("[[hybrid-search]]")[0], "07-knowledge/hybrid-search.md")
-        self.assertEqual(r.resolve("[[hybrid-search.md]]")[0], "07-knowledge/hybrid-search.md", "an explicit extension resolves, as in Obsidian")
+        self.assertEqual(r.resolve("[Alex Example](../people/alex-example.md)", ["person"], "projects/x.md")[0], "people/alex-example.md")
+        self.assertEqual(r.resolve("Alex", ["person"])[0], "people/alex-example.md", "unique first name resolves")
+        self.assertEqual(r.resolve("[[hybrid-search]]")[0], "knowledge/hybrid-search.md")
+        self.assertEqual(r.resolve("[[hybrid-search.md]]")[0], "knowledge/hybrid-search.md", "an explicit extension resolves, as in Obsidian")
         self.assertEqual(r.resolve("me")[0], kitgraph.SELF_ID)
         nid, _method, _cands = r.resolve("Platform engineering", ["team"])
-        self.assertEqual(nid, "05-people/team-platform-engineering.md", "range preference disambiguates team vs area title")
+        self.assertEqual(nid, "people/team-platform-engineering.md", "range preference disambiguates team vs area title")
         nid, _method, cands = r.resolve("Alx Exampel", ["person"])
-        self.assertIsNone(nid); self.assertIn("05-people/alex-example.md", cands, "fuzzy suggestion")
+        self.assertIsNone(nid); self.assertIn("people/alex-example.md", cands, "fuzzy suggestion")
 
 
 class GraphBuild(unittest.TestCase):
@@ -103,21 +103,21 @@ class GraphBuild(unittest.TestCase):
         preds = {p for _, p, _, _ in g.edges}
         for p in ("owner", "owns", "people", "involved_in", "project", "has_item", "links_to", "linked_from", "cites", "has_source", "generated_by", "verified_by", "team", "has_member"):
             self.assertIn(p, preds, p)
-        self.assertIn(("03-projects/search-relaunch.md", "owner", "05-people/alex-example.md", "frontmatter"), g.edges)
-        self.assertIn(("05-people/alex-example.md", "owns", "03-projects/search-relaunch.md", "derived"), g.edges)
-        self.assertIn(("07-knowledge/hybrid-search.md", "cites", "source:https://github.com/tobi/qmd", "body"), g.edges)
+        self.assertIn(("projects/search-relaunch.md", "owner", "people/alex-example.md", "frontmatter"), g.edges)
+        self.assertIn(("people/alex-example.md", "owns", "projects/search-relaunch.md", "derived"), g.edges)
+        self.assertIn(("knowledge/hybrid-search.md", "cites", "source:https://github.com/tobi/qmd", "body"), g.edges)
 
     def test_derived_facts(self):
-        n = self.g.nodes["07-knowledge/hybrid-search.md"]
+        n = self.g.nodes["knowledge/hybrid-search.md"]
         self.assertEqual(n.derived["trust_tier"], "human-reviewed"); self.assertFalse(n.derived["stale"]); self.assertFalse(n.derived["at_risk"])
-        self.assertEqual(self.g.nodes["07-knowledge/search-relaunch-spec.md"].derived["trust_tier"], "unverified")
+        self.assertEqual(self.g.nodes["knowledge/search-relaunch-spec.md"].derived["trust_tier"], "unverified")
 
     def test_neighbors_path_pack(self):
         g = self.g
         rows = kitgraph.neighbors(g, "alex-example", 1, ["owns"])
-        self.assertIn(("05-people/alex-example.md", "owns", "03-projects/search-relaunch.md", 1), rows)
+        self.assertIn(("people/alex-example.md", "owns", "projects/search-relaunch.md", 1), rows)
         path = kitgraph.shortest_path(g, "hybrid-search", "alex-example")
-        self.assertTrue(path and path[-1][2] == "05-people/alex-example.md")
+        self.assertTrue(path and path[-1][2] == "people/alex-example.md")
         self.assertNotIn("generated_by", [p for _, p, _ in path], "provenance edges are skipped")
         pack = kitgraph.context_pack(g, "search-relaunch")
         self.assertIn("- owner: Alex Example", pack); self.assertIn("health: yellow", pack)
@@ -126,25 +126,25 @@ class GraphBuild(unittest.TestCase):
         v = temp_vault()
         try:
             for i, sup in ((1, ""), (2, "2026-09-01-d1.md"), (3, "2026-09-02-d2.md")):
-                (v / f"06-decisions/2026-09-0{i}-d{i}.md").write_text(
-                    f"---\ntype: decision\ntitle: d{i}\ndescription: x\ndate: 2026-09-0{i}\nstate: decided\nproject: \"[Search relaunch](../03-projects/search-relaunch.md)\"\nsupersedes: \"{('[' + sup + '](' + sup + ')') if sup else ''}\"\n---\n", encoding="utf-8")
+                (v / f"decisions/2026-09-0{i}-d{i}.md").write_text(
+                    f"---\ntype: decision\ntitle: d{i}\ndescription: x\ndate: 2026-09-0{i}\nstate: decided\nproject: \"[Search relaunch](../projects/search-relaunch.md)\"\nsupersedes: \"{('[' + sup + '](' + sup + ')') if sup else ''}\"\n---\n", encoding="utf-8")
             g = kitgraph.build_graph(v)
-            self.assertIn(("06-decisions/2026-09-03-d3.md", "supersedes", "06-decisions/2026-09-01-d1.md", "derived"), g.edges)
+            self.assertIn(("decisions/2026-09-03-d3.md", "supersedes", "decisions/2026-09-01-d1.md", "derived"), g.edges)
             self.assertIn("state_conflict", {f.code for f in g.findings})
-            self.assertEqual(g.nodes["06-decisions/2026-09-01-d1.md"].derived["superseded_by"], "06-decisions/2026-09-02-d2.md",
+            self.assertEqual(g.nodes["decisions/2026-09-01-d1.md"].derived["superseded_by"], "decisions/2026-09-02-d2.md",
                              "the direct successor, not the transitive latest")
             self.assertEqual(sorted(f.node for f in g.findings if f.code == "state_conflict"),
-                             ["06-decisions/2026-09-01-d1.md", "06-decisions/2026-09-02-d2.md"], "one finding per superseded decision")
+                             ["decisions/2026-09-01-d1.md", "decisions/2026-09-02-d2.md"], "one finding per superseded decision")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
     def test_body_wikilink_with_extension_links(self):
         v = temp_vault()
         try:
-            (v / "07-knowledge/citer.md").write_text(
+            (v / "knowledge/citer.md").write_text(
                 "---\ntype: concept\ndescription: x\n---\n\n# Citer\n\nsee [[hybrid-search.md]]\n", encoding="utf-8")
             g = kitgraph.build_graph(v)
-            self.assertIn(("07-knowledge/citer.md", "links_to", "07-knowledge/hybrid-search.md", "body"), g.edges)
+            self.assertIn(("knowledge/citer.md", "links_to", "knowledge/hybrid-search.md", "body"), g.edges)
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
@@ -152,11 +152,11 @@ class GraphBuild(unittest.TestCase):
         """Same rule as the link check (#81): what is not rendered does not link."""
         v = temp_vault()
         try:
-            (v / "07-knowledge/commenter.md").write_text(
+            (v / "knowledge/commenter.md").write_text(
                 "---\ntype: concept\ndescription: x\n---\n\n# Commenter\n\n<!-- see [[hybrid-search]] -->\n%% [[reindex-qmd]] %%\n",
                 encoding="utf-8")
             g = kitgraph.build_graph(v)
-            linked = {t for s, p, t, _ in g.edges if s == "07-knowledge/commenter.md" and p == "links_to"}
+            linked = {t for s, p, t, _ in g.edges if s == "knowledge/commenter.md" and p == "links_to"}
             self.assertEqual(linked, set())
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -164,11 +164,11 @@ class GraphBuild(unittest.TestCase):
     def test_stale_and_at_risk_propagate(self):
         v = temp_vault()
         try:
-            kitlib.set_frontmatter(v / "07-knowledge/hybrid-search.md", {"stale_after": "2020-01-01T00:00:00Z"})
+            kitlib.set_frontmatter(v / "knowledge/hybrid-search.md", {"stale_after": "2020-01-01T00:00:00Z"})
             g = kitgraph.build_graph(v)
-            self.assertTrue(g.nodes["07-knowledge/hybrid-search.md"].derived["stale"])
-            self.assertTrue(g.nodes["07-knowledge/search-relaunch-spec.md"].derived["at_risk"], "spec links to the stale concept")
-            self.assertTrue(g.nodes["03-projects/search-relaunch.md"].derived["at_risk"], "project has an at-risk spec")
+            self.assertTrue(g.nodes["knowledge/hybrid-search.md"].derived["stale"])
+            self.assertTrue(g.nodes["knowledge/search-relaunch-spec.md"].derived["at_risk"], "spec links to the stale concept")
+            self.assertTrue(g.nodes["projects/search-relaunch.md"].derived["at_risk"], "project has an at-risk spec")
             self.assertIn("project_at_risk", {f.code for f in g.findings})
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -199,7 +199,7 @@ class Exports(unittest.TestCase):
     def test_ntriples_escapes_spaced_types_and_keys(self):
         v = temp_vault()
         try:
-            (v / "07-knowledge/spaced.md").write_text(
+            (v / "knowledge/spaced.md").write_text(
                 "---\ntype: meeting note\ndescription: x\nmy key: hello\n---\n", encoding="utf-8")
             onto = kitgraph.load_ontology(v)
             lines = kitgraph.to_ntriples(kitgraph.build_graph(v, onto), kitgraph.load_context(v, onto), onto.base_iri)
@@ -212,7 +212,7 @@ class Exports(unittest.TestCase):
 
     def test_verification_timestamp_is_exported(self):
         self.assertIn("verified_at", self.ctx, "context.jsonld must map verified_at")
-        nid = "07-knowledge/hybrid-search.md"
+        nid = "knowledge/hybrid-search.md"
         at = self.g.nodes[nid].props["verified"]["at"]
         joined = "\n".join(kitgraph.to_ntriples(self.g, self.ctx, self.onto.base_iri))
         self.assertIn(f'<{self.onto.base_iri}{nid}> <http://www.w3.org/ns/prov#atTime> "{at}" .', joined)
@@ -222,38 +222,38 @@ class Exports(unittest.TestCase):
     def test_unresolved_ref_survives_as_a_literal(self):
         v = temp_vault()
         try:
-            (v / "06-decisions/2026-09-21-gone.md").write_text(
+            (v / "decisions/2026-09-21-gone.md").write_text(
                 "---\ntype: decision\ndescription: x\ndate: 2026-09-21\nstate: open\n"
-                "project: \"[Search relaunch](../03-projects/search-relaunch.md)\"\n"
-                "owner: \"[Gone Person](../05-people/gone-person.md)\"\n---\n", encoding="utf-8")
+                "project: \"[Search relaunch](../projects/search-relaunch.md)\"\n"
+                "owner: \"[Gone Person](../people/gone-person.md)\"\n---\n", encoding="utf-8")
             onto = kitgraph.load_ontology(v)
             g = kitgraph.build_graph(v, onto)
             ctx = kitgraph.load_context(v, onto)
-            nid = "06-decisions/2026-09-21-gone.md"
+            nid = "decisions/2026-09-21-gone.md"
             self.assertEqual([e for e in g.edges if e[0] == nid and e[1] == "owner"], [], "the owner never resolved")
             joined = "\n".join(kitgraph.to_ntriples(g, ctx, onto.base_iri))
-            self.assertIn('<https://schema.org/accountablePerson> "[Gone Person](../05-people/gone-person.md)"', joined)
+            self.assertIn('<https://schema.org/accountablePerson> "[Gone Person](../people/gone-person.md)"', joined)
             node = next(n for n in kitgraph.to_jsonld(g, ctx, onto.base_iri)["@graph"] if n["@id"].endswith(nid))
-            self.assertEqual(node["owner"], {"@value": "[Gone Person](../05-people/gone-person.md)"})
+            self.assertEqual(node["owner"], {"@value": "[Gone Person](../people/gone-person.md)"})
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
     def test_jsonld_shape(self):
         doc = kitgraph.to_jsonld(self.g, self.ctx, self.onto.base_iri)
         self.assertIn("@context", doc); ids = {n["@id"] for n in doc["@graph"]}
-        self.assertIn(self.onto.base_iri + "03-projects/search-relaunch.md", ids)
+        self.assertIn(self.onto.base_iri + "projects/search-relaunch.md", ids)
         proj = next(n for n in doc["@graph"] if n["@id"].endswith("search-relaunch.md"))
         self.assertEqual(proj["@type"], "Project")
-        self.assertEqual(proj["owner"][0]["@id"], self.onto.base_iri + "05-people/alex-example.md")
+        self.assertEqual(proj["owner"][0]["@id"], self.onto.base_iri + "people/alex-example.md")
         self.assertNotIn("Alex", json.dumps(proj.get("owner")))
 
     def test_sqlite_queries(self):
         con = kitgraph.to_sqlite(self.g, ":memory:")
         _cols, rows = kitgraph.query_sqlite(con, "select count(*) from nodes where kind='note'")
         self.assertEqual(rows[0][0], sum(1 for n in self.g.nodes.values() if n.kind == "note"))
-        _cols, rows = kitgraph.query_sqlite(con, "select trust_tier from v_trust where id='07-knowledge/hybrid-search.md'")
+        _cols, rows = kitgraph.query_sqlite(con, "select trust_tier from v_trust where id='knowledge/hybrid-search.md'")
         self.assertEqual(rows[0][0], "human-reviewed")
-        _cols, rows = kitgraph.query_sqlite(con, "with recursive dep(id) as (select '07-knowledge/hybrid-search.md' union select e.src from edges e join dep on e.dst=dep.id where e.pred in ('links_to','cites')) select count(*) from dep")
+        _cols, rows = kitgraph.query_sqlite(con, "with recursive dep(id) as (select 'knowledge/hybrid-search.md' union select e.src from edges e join dep on e.dst=dep.id where e.pred in ('links_to','cites')) select count(*) from dep")
         self.assertGreater(rows[0][0], 2)
         with self.assertRaises(ValueError):
             kitgraph.query_sqlite(con, "delete from nodes")

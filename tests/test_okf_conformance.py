@@ -40,9 +40,9 @@ class OkfConformance(unittest.TestCase):
     def test_validator_catches_missing_type_and_bad_status(self):
         v = temp_vault()
         try:
-            (v / "07-knowledge/bad.md").write_text("---\ntitle: no type\nstatus: waiting\n---\nbody\n", encoding="utf-8")
-            (v / "02-meetings/nofm.md").write_text("# no frontmatter at all\n", encoding="utf-8")
-            (v / "07-knowledge/badtime.md").write_text("---\ntype: concept\ndescription: x\nstale_after: 2026-12-31\ngenerated: { by: me, at: yesterday }\n---\n", encoding="utf-8")
+            (v / "knowledge/bad.md").write_text("---\ntitle: no type\nstatus: waiting\n---\nbody\n", encoding="utf-8")
+            (v / "meetings/nofm.md").write_text("# no frontmatter at all\n", encoding="utf-8")
+            (v / "knowledge/badtime.md").write_text("---\ntype: concept\ndescription: x\nstale_after: 2026-12-31\ngenerated: { by: me, at: yesterday }\n---\n", encoding="utf-8")
             rep = kitlib.validate_okf(v)
             joined = "\n".join(rep.errors)
             self.assertIn("bad.md: `type` is required", joined)
@@ -57,8 +57,8 @@ class OkfConformance(unittest.TestCase):
     def test_validator_accepts_verified_list_and_bare_mapping(self):
         v = temp_vault()
         try:
-            (v / "07-knowledge/v1.md").write_text("---\ntype: concept\ndescription: x\nverified: { by: human:a, at: 2026-09-01T10:00:00Z }\n---\n", encoding="utf-8")
-            (v / "07-knowledge/v2.md").write_text("---\ntype: concept\ndescription: x\nverified:\n  - { by: human:a, at: 2026-09-01T10:00:00Z }\n  - { by: process:nightly, at: 2026-09-02T02:00:00+02:00 }\n---\n", encoding="utf-8")
+            (v / "knowledge/v1.md").write_text("---\ntype: concept\ndescription: x\nverified: { by: human:a, at: 2026-09-01T10:00:00Z }\n---\n", encoding="utf-8")
+            (v / "knowledge/v2.md").write_text("---\ntype: concept\ndescription: x\nverified:\n  - { by: human:a, at: 2026-09-01T10:00:00Z }\n  - { by: process:nightly, at: 2026-09-02T02:00:00+02:00 }\n---\n", encoding="utf-8")
             rep = kitlib.validate_okf(v)
             self.assertEqual(rep.errors, [], rep.render())
         finally:
@@ -84,27 +84,27 @@ class DayNotePlacement(unittest.TestCase):
         return [w for w in rep.warnings if "day note" in w]
 
     def test_a_flat_day_note_is_a_warning_not_an_error(self):
-        self._write("01-journal/daily/2026-10-19.md")
+        self._write("journal/daily/2026-10-19.md")
         rep = kitlib.validate_okf(self.vault)
         self.assertEqual(rep.errors, [], rep.render())
         found = self._placement(rep)
         self.assertEqual(len(found), 1, rep.render())
-        self.assertTrue(found[0].startswith("01-journal/daily/2026-10-19.md: "), found)
-        self.assertIn("01-journal/daily/2026/10/2026-10-19.md", found[0], "the warning names where it belongs")
+        self.assertTrue(found[0].startswith("journal/daily/2026-10-19.md: "), found)
+        self.assertIn("journal/daily/2026/10/2026-10-19.md", found[0], "the warning names where it belongs")
 
     def test_a_day_note_in_the_wrong_month_is_a_warning(self):
-        self._write("01-journal/daily/2026/09/2026-10-19.md")
+        self._write("journal/daily/2026/09/2026-10-19.md")
         self.assertEqual(len(self._placement(kitlib.validate_okf(self.vault))), 1)
 
     def test_a_day_note_in_its_month_folder_is_fine(self):
-        self._write("01-journal/daily/2026/10/2026-10-19.md")
+        self._write("journal/daily/2026/10/2026-10-19.md")
         self.assertEqual(self._placement(kitlib.validate_okf(self.vault)), [])
 
     def test_only_bare_dates_under_the_daily_folder_are_day_notes(self):
-        for rel in ("01-journal/daily/2026-10-19-standup.md",   # a dated note, not a day note
-                    "01-journal/daily/2026-13-45.md",            # not a date
-                    "02-meetings/2026-10-19.md",                 # outside the daily folder
-                    "01-journal/monthly/2026-10.md"):            # a month note
+        for rel in ("journal/daily/2026-10-19-standup.md",   # a dated note, not a day note
+                    "journal/daily/2026-13-45.md",            # not a date
+                    "meetings/2026-10-19.md",                 # outside the daily folder
+                    "journal/monthly/2026-10.md"):            # a month note
             self._write(rel)
         self.assertEqual(self._placement(kitlib.validate_okf(self.vault)), [])
 

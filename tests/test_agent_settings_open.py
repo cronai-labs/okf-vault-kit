@@ -88,77 +88,77 @@ class Guard(_Open):
     def test_read_inside_and_outside_an_open_folder(self):
         self.assertEqual(self.code("Read", {"file_path": str(self.v / OPEN_REL)}), 0)
         self.assertEqual(self.code("Read", {"file_path": str(self.v / CSV_OPEN_REL)}), 0)
-        for rel in ("index.md", "log.md", "05-people/alex-example.md", kitlib.CONFIG_REL, "04-areas-old/x.md"):
+        for rel in ("index.md", "log.md", "people/alex-example.md", kitlib.CONFIG_REL, "areas-old/x.md"):
             r = self.call("Read", {"file_path": str(self.v / rel)})
             self.assertEqual(r.returncode, 2, rel)
             self.assertIn("okf-vault-kit guard", r.stderr)
 
     def test_a_nested_deny_a_label_and_a_path_rule_inside_an_open_folder(self):
-        for rel in (NO_FM_REL, LABELLED_REL, "04-areas/board", RAISED_REL, HARRIER_REL, CSV_REL):
+        for rel in (NO_FM_REL, LABELLED_REL, "areas/board", RAISED_REL, HARRIER_REL, CSV_REL):
             self.assertEqual(self.code("Read", {"file_path": str(self.v / rel)}), 2, rel)
         self.assertEqual(self.code("Edit", {"file_path": str(self.v / RAISED_REL), "old_string": "a", "new_string": "b"}), 2)
-        self.assertEqual(self.code("Grep", {"pattern": "x", "path": str(self.v / "04-areas/board")}), 2)
+        self.assertEqual(self.code("Grep", {"pattern": "x", "path": str(self.v / "areas/board")}), 2)
 
     def test_a_symlink_out_of_the_open_folders(self):
         # Made after the settings: the export would otherwise name each link one by one, and the
         # guard must refuse a link it was never told about by where it lands.
         plan = self.plan()
-        symlink(self, self.v / "04-areas/link-in-vault.md", "../log.md")
+        symlink(self, self.v / "areas/link-in-vault.md", "../log.md")
         outside = self.v.parent / "outside.md"
         outside.write_text("x\n", encoding="utf-8")
-        symlink(self, self.v / "04-areas/link-out.md", outside)
-        symlink(self, self.v / "04-areas/link-to-board", "board")        # onto a denied folder inside an open one
-        for rel in ("04-areas/link-in-vault.md", "04-areas/link-out.md", "04-areas/link-to-board/kestrel-plan.md"):
+        symlink(self, self.v / "areas/link-out.md", outside)
+        symlink(self, self.v / "areas/link-to-board", "board")        # onto a denied folder inside an open one
+        for rel in ("areas/link-in-vault.md", "areas/link-out.md", "areas/link-to-board/kestrel-plan.md"):
             self.assertEqual(self.code("Read", {"file_path": str(self.v / rel)}, plan=plan), 2, rel)
         self.assertEqual(self.code("Read", {"file_path": str(self.v / OPEN_REL)}, plan=plan), 0)
 
     def test_a_path_that_climbs_and_an_absolute_path(self):
-        for path in (f"{self.v}/04-areas/../log.md", "04-areas/../04-areas/plover.md", "/etc/hosts",
+        for path in (f"{self.v}/areas/../log.md", "areas/../areas/plover.md", "/etc/hosts",
                      str(self.v.parent / "elsewhere.md"), "~/notes.md", str(self.v)):
             self.assertEqual(self.code("Read", {"file_path": path}), 2, path)
 
     def test_a_relative_path_must_pass_from_the_cwd_and_the_project_dir(self):
         # Which base the tool resolves a relative path against was not observed, so both must pass.
         self.assertEqual(self.code("Read", {"file_path": OPEN_REL}), 0)
-        self.assertEqual(self.code("Read", {"file_path": "plover.md"}, cwd=self.v / "04-areas"), 2)
+        self.assertEqual(self.code("Read", {"file_path": "plover.md"}, cwd=self.v / "areas"), 2)
         self.assertEqual(self.code("Read", {"file_path": "plover.md"}), 2, "no plover.md at the root")
-        self.assertEqual(self.code("Read", {"file_path": OPEN_REL}, cwd=self.v / "05-people"), 2)
+        self.assertEqual(self.code("Read", {"file_path": OPEN_REL}, cwd=self.v / "people"), 2)
 
     def test_case_variants(self):
-        self.assertEqual(self.code("Read", {"file_path": "04-AREAS/Plover.md"}), 0)
-        for rel in ("04-AREAS/BOARD/kestrel-plan.md", "04-Areas/Heron.md", "08-resources/EXPORTS/payroll.CSV"):
+        self.assertEqual(self.code("Read", {"file_path": "AREAS/Plover.md"}), 0)
+        for rel in ("AREAS/BOARD/kestrel-plan.md", "Areas/Heron.md", "resources/EXPORTS/payroll.CSV"):
             self.assertEqual(self.code("Read", {"file_path": rel}), 2, rel)
 
     def test_grep_and_glob(self):
-        self.assertEqual(self.code("Grep", {"pattern": "kestrel", "path": str(self.v / "04-areas")}), 0)
+        self.assertEqual(self.code("Grep", {"pattern": "kestrel", "path": str(self.v / "areas")}), 0)
         self.assertEqual(self.code("Grep", {"pattern": "kestrel"}), 2, "no path: the project root")
         self.assertEqual(self.code("Glob", {"pattern": "**/*.md"}), 2, "no path: the project root")
         # No path is refused wherever the session stands: the tool's own default is not observed.
-        self.assertEqual(self.code("Grep", {"pattern": "kestrel"}, cwd=self.v / "04-areas"), 2)
-        self.assertEqual(self.code("Glob", {"pattern": "*.md"}, cwd=self.v / "04-areas"), 2)
-        self.assertEqual(self.code("Glob", {"pattern": "**/*.md", "path": str(self.v / "07-knowledge")}), 0)
-        for tool, args in (("Glob", {"pattern": "../**/*.md", "path": str(self.v / "04-areas")}),
-                           ("Glob", {"pattern": f"{self.v}/**/*.md", "path": str(self.v / "04-areas")}),
-                           ("Grep", {"pattern": "x", "glob": "../*.md", "path": str(self.v / "04-areas")}),
-                           ("Grep", {"pattern": "x", "glob": "/etc/*", "path": str(self.v / "04-areas")})):
+        self.assertEqual(self.code("Grep", {"pattern": "kestrel"}, cwd=self.v / "areas"), 2)
+        self.assertEqual(self.code("Glob", {"pattern": "*.md"}, cwd=self.v / "areas"), 2)
+        self.assertEqual(self.code("Glob", {"pattern": "**/*.md", "path": str(self.v / "knowledge")}), 0)
+        for tool, args in (("Glob", {"pattern": "../**/*.md", "path": str(self.v / "areas")}),
+                           ("Glob", {"pattern": f"{self.v}/**/*.md", "path": str(self.v / "areas")}),
+                           ("Grep", {"pattern": "x", "glob": "../*.md", "path": str(self.v / "areas")}),
+                           ("Grep", {"pattern": "x", "glob": "/etc/*", "path": str(self.v / "areas")})):
             self.assertEqual(self.code(tool, args), 2, args)
 
     def test_unknown_shapes_and_broken_input_refuse(self):
         self.assertEqual(self.code("Bash", {"command": "cat log.md"}), 2, "a tool the guard does not know")
-        self.assertEqual(self.code("Read", ["04-areas/plover.md"]), 2, "tool_input not an object")
-        self.assertEqual(self.code("Read", "04-areas/plover.md"), 2)
+        self.assertEqual(self.code("Read", ["areas/plover.md"]), 2, "tool_input not an object")
+        self.assertEqual(self.code("Read", "areas/plover.md"), 2)
         self.assertEqual(self.code("Read", {}), 2, "no path")
         self.assertEqual(self.code("Read", {"file_path": 7}), 2)
         self.assertEqual(self.code("Read", {"file_path": ""}), 2)
-        self.assertEqual(self.code("Read", {"file_path": "04-areas/plover.md\x00"}), 2)
-        self.assertEqual(self.code("Glob", {"pattern": 3, "path": str(self.v / "04-areas")}), 2)
+        self.assertEqual(self.code("Read", {"file_path": "areas/plover.md\x00"}), 2)
+        self.assertEqual(self.code("Glob", {"pattern": 3, "path": str(self.v / "areas")}), 2)
         for stdin in ("{", "", "[]", "null", '{"tool_name": "Read"}'):
             r = self.call("Read", {}, stdin=stdin)
             self.assertEqual(r.returncode, 2, repr(stdin))
             self.assertIn("okf-vault-kit guard", r.stderr)
 
     def test_special_folders_stay_denied_whatever_is_open(self):
-        set_config(self.v, CONFIG + '  open_folders: ["04-areas", ".claude", ".git"]\n')
+        set_config(self.v, CONFIG + '  open_folders: ["areas", ".claude", ".git"]\n')
         write(self.v, SETTINGS, "{}\n")
         write(self.v, ".git/HEAD", "ref: refs/heads/main\n")
         plan = self.plan()
@@ -166,10 +166,10 @@ class Guard(_Open):
         self.assertEqual(self.code("Read", {"file_path": ".git/HEAD"}, plan=plan), 2)
         self.assertIn("Read(./.claude/**)", plan.deny)
         self.assertIn("Read(./.git/**)", plan.deny)
-        self.assertEqual(plan.allow_read, ["./04-areas", *KIT_READS], "never re-opened to the shell")
+        self.assertEqual(plan.allow_read, ["./areas", *KIT_READS], "never re-opened to the shell")
         self.assertIn("./.git", self.plan(allow_git=True).allow_read)
         self.assertNotIn("./.claude", self.plan(allow_git=True).allow_read)
-        self.assertEqual(self.plan(allow_git=True).allow_read, ["./.git", "./04-areas", *KIT_READS],
+        self.assertEqual(self.plan(allow_git=True).allow_read, ["./.git", "./areas", *KIT_READS],
                          "a declared-open .git is listed once")
 
     def test_allow_git_lets_git_through(self):
@@ -185,25 +185,25 @@ class Guard(_Open):
         # A hook written into .git/hooks runs outside the sandbox at the next git command (#126 review).
         write(self.v, ".git/HEAD", "ref: refs/heads/main\n")
         write(self.v, ".git/config", "[core]\n")
-        for config in (OPEN_CONFIG, CONFIG + '  open_folders: ["04-areas", ".git"]\n'):
+        for config in (OPEN_CONFIG, CONFIG + '  open_folders: ["areas", ".git"]\n'):
             set_config(self.v, config)
             plan = self.plan(allow_git=True)
             # Made after the settings, so the guard alone judges it by where it lands.
-            symlink(self, self.v / "04-areas/git-link", "../.git")
+            symlink(self, self.v / "areas/git-link", "../.git")
             self.assertEqual(self.code("Read", {"file_path": ".git/HEAD"}, plan=plan), 0)
             self.assertEqual(self.code("Grep", {"pattern": "x", "path": str(self.v / ".git")}, plan=plan), 0)
             for tool, args in (("Write", {"file_path": ".git/hooks/post-commit", "content": "x"}),
                                ("Edit", {"file_path": ".git/config", "old_string": "a", "new_string": "b"}),
                                ("MultiEdit", {"file_path": str(self.v / ".git/config"), "edits": []}),
-                               ("Write", {"file_path": "04-areas/git-link/hooks/pre-commit", "content": "x"}),
+                               ("Write", {"file_path": "areas/git-link/hooks/pre-commit", "content": "x"}),
                                ("NotebookEdit", {"notebook_path": ".git/x.ipynb", "new_source": "x"})):
                 self.assertEqual(self.code(tool, args, plan=plan), 2, (config, tool, args))
-            (self.v / "04-areas/git-link").unlink()
-        self.assertEqual(self.code("Write", {"file_path": "04-areas/new.md", "content": "x"}, plan=plan), 0)
+            (self.v / "areas/git-link").unlink()
+        self.assertEqual(self.code("Write", {"file_path": "areas/new.md", "content": "x"}, plan=plan), 0)
 
     def test_a_pattern_with_braces_is_refused(self):
         # Whether Glob or Grep expand braces was not observed; `{..,x}` would climb out if they do.
-        path = str(self.v / "04-areas")
+        path = str(self.v / "areas")
         for tool, key in (("Glob", "pattern"), ("Grep", "glob")):
             for pat in ("{..,x}/**/*.md", "{/etc,x}/*", "{.,x}./y.md", "{,}../y.md", "{,}/etc/*", "*.{md,txt}"):
                 args = {"pattern": "x", "path": path} if tool == "Grep" else {"path": path}
@@ -214,7 +214,7 @@ class Guard(_Open):
     def test_a_folder_name_the_shell_would_expand(self):
         name = "it's \"$(touch PWNED)\" `touch PWNED2` $HOME ü"
         write(self.v, f"{name}/note.md", "# note\n")
-        set_config(self.v, CONFIG + "  open_folders: ['04-areas', '" + name.replace("'", "''") + "']\n")
+        set_config(self.v, CONFIG + "  open_folders: ['areas', '" + name.replace("'", "''") + "']\n")
         self.assertIsNone(kitlib.confidentiality_config_error(self.v))
         plan = self.plan()
         self.assertEqual(self.code("Read", {"file_path": f"{name}/note.md"}, plan=plan), 0)
@@ -224,22 +224,22 @@ class Guard(_Open):
 
     def test_parity_with_the_predicate(self):
         # Read is let through exactly where `kitlib.confidentiality` says False.
-        write(self.v, "04-areas/sub/n#.md", MARKED)
-        # The deny rules climb to 04-areas/sub for n#.md; the guard names it literally and leaves its
+        write(self.v, "areas/sub/n#.md", MARKED)
+        # The deny rules climb to areas/sub for n#.md; the guard names it literally and leaves its
         # unlabelled neighbour open, as the predicate does (#126 review).
-        write(self.v, "04-areas/sub/plain.md", "# open\n")
+        write(self.v, "areas/sub/plain.md", "# open\n")
         # A confidential folder whose name a rule cannot match: the guard must name it itself.
-        set_config(self.v, OPEN_CONFIG.replace('["04-Areas/Board"]', '["04-Areas/Board", "04-areas/team/h#r"]'))
-        write(self.v, "04-areas/team/h#r/plain.md", "# hidden by its folder\n")
-        write(self.v, "04-areas/team/plain.md", "# open\n")
-        write(self.v, "07-knowledge/Überblick ä.md", "# open\n")
+        set_config(self.v, OPEN_CONFIG.replace('["Areas/Board"]', '["Areas/Board", "areas/team/h#r"]'))
+        write(self.v, "areas/team/h#r/plain.md", "# hidden by its folder\n")
+        write(self.v, "areas/team/plain.md", "# open\n")
+        write(self.v, "knowledge/Überblick ä.md", "# open\n")
         plan = self.plan()
-        self.assertIs(kitlib.confidentiality(self.v, "04-areas/sub/plain.md"), False)
-        self.assertIs(kitlib.confidentiality(self.v, "04-areas/team/plain.md"), False)
-        self.assertIs(kitlib.confidentiality(self.v, "04-areas/team/h#r/plain.md"), True)
-        self.assertIn(kitlib._match_form("04-areas/team/h#r"), plan.guard["folders"], "named by the guard itself")
-        write(self.v, "04-areas/team/h#r/later.md", "# hidden by its folder, made after the settings\n")
-        self.assertEqual(self.code("Read", {"file_path": "04-areas/team/h#r/later.md"}, plan=plan), 2)
+        self.assertIs(kitlib.confidentiality(self.v, "areas/sub/plain.md"), False)
+        self.assertIs(kitlib.confidentiality(self.v, "areas/team/plain.md"), False)
+        self.assertIs(kitlib.confidentiality(self.v, "areas/team/h#r/plain.md"), True)
+        self.assertIn(kitlib._match_form("areas/team/h#r"), plan.guard["folders"], "named by the guard itself")
+        write(self.v, "areas/team/h#r/later.md", "# hidden by its folder, made after the settings\n")
+        self.assertEqual(self.code("Read", {"file_path": "areas/team/h#r/later.md"}, plan=plan), 2)
         for dirpath, dirnames, filenames in os.walk(self.v):
             dirnames[:] = [d for d in dirnames if d != ".git"]
             for name in filenames:
@@ -255,38 +255,38 @@ class AllowOpenPlan(_Open):
         # `./` denies the vault on macOS; only `./*` did on Linux (bubblewrap ignored `./`).
         self.assertEqual(plan.deny_read[:2], ["./", "./*"])
         self.assertEqual(plan.deny[0], "Edit(./.claude/**)")
-        self.assertEqual(plan.allow_read, ["./04-areas", "./07-knowledge", "./08-resources", *KIT_READS])
+        self.assertEqual(plan.allow_read, ["./areas", "./knowledge", "./resources", *KIT_READS])
         set_config(self.v, CONFIG)
         plan = self.plan()
         self.assertEqual((plan.mode, plan.allow_read, plan.hook), (kitagent.DENY_LIST, [], None))
 
     def test_only_what_is_confidential_inside_the_open_folders_is_listed(self):
         plan = self.plan()
-        for perm, sbx in (("Read(./04-areas/board/**)", "./04-areas/board"),
-                          ("Read(./08-resources/exports/*.csv)", "./08-resources/exports/*.csv"),
-                          ("Read(./07-knowledge/**/harrier-*.md)", "./07-knowledge/**/harrier-*.md"),
+        for perm, sbx in (("Read(./areas/board/**)", "./areas/board"),
+                          ("Read(./resources/exports/*.csv)", "./resources/exports/*.csv"),
+                          ("Read(./knowledge/**/harrier-*.md)", "./knowledge/**/harrier-*.md"),
                           (f"Read(./{RAISED_REL})", f"./{RAISED_REL}")):
             self.assertIn(perm, plan.deny)
             self.assertIn(sbx, plan.deny_read)
         reads = [e for e in plan.deny if e.startswith("Read(")]      # the Edit rules protect .kit from writes
         for entry in reads + plan.deny_read:                # `./` covers everything outside
-            for outside in ("index.md", "log.md", "05-people", ".trash", "_drafts", ".kit", "00-home"):
+            for outside in ("index.md", "log.md", "people", ".trash", "_drafts", ".kit", "home"):
                 self.assertNotIn(outside, entry)
         self.assertFalse(any("not denied: .okf-vault-kit.yaml" in n for n in plan.notes))
 
     def test_a_path_rule_that_cannot_reach_an_open_folder_is_left_to_the_root(self):
-        set_config(self.v, CONFIG + '  open_folders: ["04-areas"]\n')
+        set_config(self.v, CONFIG + '  open_folders: ["areas"]\n')
         plan = self.plan()
-        self.assertNotIn("Read(./08-resources/exports/*.csv)", plan.deny)
-        self.assertNotIn("Read(./07-knowledge/**/harrier-*.md)", plan.deny)
-        self.assertTrue(kitagent._may_reach("**/*.csv", ("04-areas",)))
-        self.assertTrue(kitagent._may_reach("04-Areas/sub/x.md", ("04-areas",)))
-        self.assertTrue(kitagent._may_reach("0*/x.md", ("04-areas",)))
-        self.assertFalse(kitagent._may_reach("04-areas", ("04-areas",)), "names the folder itself, as a file")
-        self.assertFalse(kitagent._may_reach("05-people/*.md", ("04-areas",)))
+        self.assertNotIn("Read(./resources/exports/*.csv)", plan.deny)
+        self.assertNotIn("Read(./knowledge/**/harrier-*.md)", plan.deny)
+        self.assertTrue(kitagent._may_reach("**/*.csv", ("areas",)))
+        self.assertTrue(kitagent._may_reach("Areas/sub/x.md", ("areas",)))
+        self.assertTrue(kitagent._may_reach("0*/x.md", ("areas",)))
+        self.assertFalse(kitagent._may_reach("areas", ("areas",)), "names the folder itself, as a file")
+        self.assertFalse(kitagent._may_reach("people/*.md", ("areas",)))
 
     def test_the_kits_own_files_inside_a_declared_open_folder_are_denied(self):
-        set_config(self.v, CONFIG + '  open_folders: ["04-areas", ".kit"]\n')
+        set_config(self.v, CONFIG + '  open_folders: ["areas", ".kit"]\n')
         plan = self.plan()
         self.assertIn("Read(./.kit/**)", plan.deny)
         self.assertIn("./.kit", plan.deny_read)
@@ -294,17 +294,17 @@ class AllowOpenPlan(_Open):
         self.assertIn(".kit", plan.guard["folders"])
 
     def test_a_name_a_rule_cannot_match_climbs_inside_the_open_folder_only(self):
-        write(self.v, "04-areas/sub/n#.md", MARKED)
+        write(self.v, "areas/sub/n#.md", MARKED)
         plan = self.plan()
-        self.assertIn("Read(./04-areas/sub/**)", plan.deny)
-        self.assertIn("04-areas/sub/n#.md", plan.guard["files"], "the guard names it literally")
-        write(self.v, "04-areas/plan #2.md", MARKED)
+        self.assertIn("Read(./areas/sub/**)", plan.deny)
+        self.assertIn("areas/sub/n#.md", plan.guard["files"], "the guard names it literally")
+        write(self.v, "areas/plan #2.md", MARKED)
         with self.assertRaises(kitagent.AgentSettingsError) as ctx:
             self.plan()
         self.assertIn("inside the open folders", str(ctx.exception))
         self.assertNotIn("plan #2", str(ctx.exception))
         # Outside the open folders such a name is covered by `./` and needs nothing.
-        (self.v / "04-areas/plan #2.md").unlink()
+        (self.v / "areas/plan #2.md").unlink()
         write(self.v, "plan [draft].md", MARKED)
         self.assertEqual(self.plan().mode, kitagent.ALLOW_OPEN)
 
@@ -332,7 +332,7 @@ class AllowOpenMerge(_Open):
         self.assertEqual(agent(self.v, "--apply").returncode, 0)
         s = read_settings(self.v)
         self.assertEqual(s["sandbox"]["filesystem"]["denyRead"][:2], ["./", "./*"])
-        self.assertIn("./04-areas", s["sandbox"]["filesystem"]["allowRead"])
+        self.assertIn("./areas", s["sandbox"]["filesystem"]["allowRead"])
         self.assertIn("Edit(./.claude/**)", s["permissions"]["deny"])
         self.assertEqual(len(self.guards()), 1)
         m = json.loads((self.v / MANIFEST).read_text(encoding="utf-8"))
@@ -348,7 +348,7 @@ class AllowOpenMerge(_Open):
     def test_a_config_change_is_drift_and_replaces_the_guard(self):
         agent(self.v, "--apply")
         old = self.guards()
-        set_config(self.v, CONFIG + '  open_folders: ["04-Areas", "07-knowledge"]\n')
+        set_config(self.v, CONFIG + '  open_folders: ["Areas", "knowledge"]\n')
         r = agent(self.v, "--check")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertTrue(kitagent.doctor_row(self.v)[1].startswith("drift:"))
@@ -358,7 +358,7 @@ class AllowOpenMerge(_Open):
         agent(self.v, "--apply")
         self.assertEqual(len(self.guards()), 1)
         self.assertNotEqual(self.guards(), old)
-        self.assertNotIn("./08-resources", read_settings(self.v)["sandbox"]["filesystem"]["allowRead"])
+        self.assertNotIn("./resources", read_settings(self.v)["sandbox"]["filesystem"]["allowRead"])
         self.assertEqual(agent(self.v, "--check").returncode, 0)
 
     def test_switching_modes_both_ways_replaces_the_owned_entries(self):
@@ -372,7 +372,7 @@ class AllowOpenMerge(_Open):
         agent(self.v, "--apply")
         s = read_settings(self.v)
         self.assertNotIn("Read(./.kit/agent-settings/**)", s["permissions"]["deny"], "`./` covers it now")
-        self.assertNotIn("Read(./05-people/**)", s["permissions"]["deny"])
+        self.assertNotIn("Read(./people/**)", s["permissions"]["deny"])
         self.assertIn("Bash(rm:*)", s["permissions"]["deny"])
         self.assertEqual(len(self.guards()), 1)
         set_config(self.v, CONFIG)
@@ -423,7 +423,7 @@ class AllowOpenMerge(_Open):
         self.assertEqual(agent(self.v, "--check").returncode, 1, "manifest out of date")
         set_config(self.v, OPEN_CONFIG)
         self.assertEqual(agent(self.v, "--apply").returncode, 0)
-        self.assertNotIn("Read(./05-people/**)", read_settings(self.v)["permissions"]["deny"])
+        self.assertNotIn("Read(./people/**)", read_settings(self.v)["permissions"]["deny"])
         self.assertEqual(agent(self.v, "--remove", "--apply").returncode, 0)
 
 
@@ -591,24 +591,24 @@ class AllowOpenDoctor(_Open):
     def test_the_kits_allow_read_is_not_a_reopening_but_another_is(self):
         agent(self.v, "--apply")
         self.assertEqual(self.row(), "ok")
-        write(self.v, kitagent.LOCAL_SETTINGS_REL, json.dumps({"sandbox": {"filesystem": {"allowRead": ["./05-people"]}}}))
+        write(self.v, kitagent.LOCAL_SETTINGS_REL, json.dumps({"sandbox": {"filesystem": {"allowRead": ["./people"]}}}))
         self.assertIn("1 allowRead entry re-open denied paths", self.row())
 
     def test_doctor_names_no_vault_path(self):
         agent(self.v, "--apply")
         self.edit(lambda s: s["hooks"]["PreToolUse"][0]["hooks"][0].pop("onFailure"))
-        write(self.v, "04-areas/new-hidden.md", MARKED)
+        write(self.v, "areas/new-hidden.md", MARKED)
         report = self.v.parent / "doctor.txt"
         r = run("doctor", "--vault", str(self.v), "--report", str(report), "--base-url", "http://127.0.0.1:9/v1")
         line = next(x for x in r.stdout.splitlines() if x.startswith("agent settings (claude-code)"))
         self.assertIn("drift:", line)
         self.assertIn("guard", line)
         text = report.read_text(encoding="utf-8")
-        for name in ("new-hidden", "harrier", "payroll", "heron", "04-areas", "board", "07-knowledge"):
+        for name in ("new-hidden", "harrier", "payroll", "heron", "areas", "board", "knowledge"):
             self.assertNotIn(name, line)
             self.assertNotIn(name, text)
         r = agent(self.v, "--check")
-        for name in ("new-hidden", "04-areas", "python3"):
+        for name in ("new-hidden", "areas", "python3"):
             self.assertNotIn(name, r.stdout + r.stderr)
 
 

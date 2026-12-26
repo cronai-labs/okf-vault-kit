@@ -41,7 +41,7 @@ def tree(vault: Path) -> dict:
 
 class _Vault(unittest.TestCase):
     def setUp(self):
-        self.v = temp_vault()
+        self.v = temp_vault(kitlib.ROLES)               # as a kit up to 0.4 made it
         self.addCleanup(shutil.rmtree, self.v.parent, ignore_errors=True)
         env = mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k != "KIT_VAULT"}, clear=True)
         env.start()

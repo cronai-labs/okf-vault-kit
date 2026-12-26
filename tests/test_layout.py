@@ -46,7 +46,7 @@ def block(folders: dict) -> str:
 
 def renamed(case: unittest.TestCase, folders: dict, declare: bool = True) -> Path:
     """The sample vault with its folders renamed, as a user would leave it."""
-    v = temp_vault()
+    v = temp_vault(NUMBERED)
     case.addCleanup(shutil.rmtree, v.parent, ignore_errors=True)
     for role, folder in folders.items():
         if folder != NUMBERED[role] and (v / NUMBERED[role]).is_dir():
@@ -80,18 +80,21 @@ class TheResolver(unittest.TestCase):
     def paths(self) -> dict:
         return kitlib.vault_layout(self.v).paths
 
-    def test_without_a_block_the_numbered_name_wins_then_the_plain_one(self):
-        self.assertEqual(self.paths()["people"], "05-people", "neither is there")
+    def test_without_a_block_it_goes_by_what_is_there(self):
+        self.assertEqual(kitlib.vault_layout(None)["people"], "people")
+        self.assertEqual(self.paths()["people"], "people", "none is there")
+        (self.v / "03-projects").mkdir()
+        self.assertEqual(self.paths()["people"], "05-people", "not there, so like the others")
         (self.v / "people").mkdir()
         self.assertEqual(self.paths()["people"], "people")
         (self.v / "05-people").mkdir()
-        self.assertEqual(self.paths()["people"], "05-people")
+        self.assertEqual(self.paths()["people"], "05-people", "both are there")
 
     def test_a_declared_folder_moves_its_hub_unless_the_hub_is_declared(self):
         write(self.v, kitlib.CONFIG_REL, "layout:\n  projects: work\\current/\n  todo_digest: work/open.md\n")
         p = self.paths()
         self.assertEqual((p["projects"], p["project_hub"], p["todo_digest"]), ("work/current", "work/current/projects.md", "work/open.md"))
-        self.assertEqual(p["priorities"], "00-home/priorities.md")
+        self.assertEqual(p["priorities"], "home/priorities.md")
 
     def test_templates_follow_obsidian_until_declared(self):
         (self.v / "tpl").mkdir()
@@ -114,7 +117,7 @@ class TheResolver(unittest.TestCase):
                     kitlib.confidentiality_policy(self.v)
                 self.assertTrue(str(ctx.exception).startswith(kitlib.CONFIG_REL))
                 self.assertIsNone(kitlib.confidentiality(self.v, "x.md"), "fails closed, as any broken config")
-                self.assertEqual(self.paths()["people"], "05-people", "never raises")
+                self.assertEqual(self.paths()["people"], "people", "never raises")
 
     def test_the_block_leaves_the_confidentiality_rules_alone(self):
         write(self.v, kitlib.CONFIG_REL, "layout:\n  people: p\nconfidentiality:\n  confidential_folders: [p]\n")
@@ -205,12 +208,12 @@ class TheDenyList(unittest.TestCase):
 
     def test_a_note_named_like_a_role_is_writable_elsewhere(self):
         g = guard(self.v)
-        self.assertEqual(g.create_note("07-knowledge/archive", "x"), "07-knowledge/archive.md")
+        self.assertEqual(g.create_note("knowledge/archive", "x"), "knowledge/archive.md")
         with self.assertRaisesRegex(bp.PolicyError, "denied by policy"):
-            g.create_note("07-knowledge/index", "x")
+            g.create_note("knowledge/index", "x")
         g = guard(self.v, deny_write=("secret",))
         with self.assertRaisesRegex(bp.PolicyError, "denied by policy"):
-            g.create_note("07-knowledge/secret", "x")
+            g.create_note("knowledge/secret", "x")
 
     def test_a_name_given_to_another_role_is_not_protected_for_the_old_one(self):
         write(self.v, kitlib.CONFIG_REL, "layout:\n  archive: old\n  resources: archive\n")
@@ -239,7 +242,7 @@ class TheDenyList(unittest.TestCase):
         policy = bp.Policy.from_args(args, self.v)
         self.assertEqual(policy.deny_write, ("only", "this"))
         args.deny_write = None
-        self.assertIn("05-people/", bp.Policy.from_args(args, self.v).describe(self.v))
+        self.assertIn("people/", bp.Policy.from_args(args, self.v).describe(self.v))
 
     def test_a_proposal_is_checked_against_the_layout_when_applied(self):
         store = bp.ProposalStore(self.v / ".kit" / "proposals")
@@ -265,9 +268,9 @@ class Validate(unittest.TestCase):
         v = temp_vault()
         self.addCleanup(shutil.rmtree, v.parent, ignore_errors=True)
         self.assertNotIn("Folder roles", main("validate", "--vault", str(v))[1], "no block, no section")
-        write(v, kitlib.CONFIG_REL, "layout:\n  people: contcts\n  templates: 99-system\n  journal: 00-home\n  system: 04-areas\n")
+        write(v, kitlib.CONFIG_REL, "layout:\n  people: contcts\n  templates: system\n  journal: home\n  system: areas\n")
         out = "\n".join(kitlib.check_layout(v).warnings)
-        for says in ("folder 'contcts' does not exist", "templates.json says '90-templates'", "daily-notes.json says '01-journal'",
+        for says in ("folder 'contcts' does not exist", "templates.json says 'templates'", "daily-notes.json says 'journal'",
                      "needs schema 3, and the vault is at 2"):
             self.assertIn(says, out)
         write(v, ".obsidian/daily-notes.json", "[")

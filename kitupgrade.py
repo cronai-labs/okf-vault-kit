@@ -746,7 +746,7 @@ _ACTOR = re.compile(rb"by: (human:[^\s,}`<>\"']+)")       # bytes: a handle may 
 def own_files(template: Path | None = None) -> list[str]:
     """The kit's own files, as the template vault names them."""
     template = template or TEMPLATE
-    found = [p.relative_to(template).as_posix() for role, glob in OWN for p in (template / kitlib.ROLES[role]).glob(glob)]
+    found = [p.relative_to(template).as_posix() for role, glob in OWN for p in (template / role).glob(glob)]
     return sorted(found + [rel for rel in OWN_AT_THE_ROOT if (template / rel).is_file()])
 
 
@@ -763,23 +763,29 @@ def _history() -> dict[str, list[str]]:
         return {}                        # a wheel has neither the template nor this
 
 
-# The template names its folders with numbers, and that is also how the kit knows them in it: `05-people` is only ever
-# the folder, `people` is a word as well. What a vault gets is the template in its own names, prose included.
-_NUMBERED = re.compile(rf"(?<![\w-])(?:{'|'.join(n for role, n in kitlib.ROLES.items() if n != role)})(?![\w-])")
-_PLAIN_NAME = re.compile(r"\w[\w.-]*")
+# The template has the plain names, and every other set is written from it: 05-people, contacts. `people` is a word as well,
+# so the template names a folder only in a form that is nothing else: with the slash after it, at the start of a path or
+# after `../`, or alone in double quotes, as Obsidian's settings and searches have it. tests/test_managed_files.py holds it to that.
+_FOLDER = re.compile(r"(?<![\w-])(?<![\w)*]/)(?:{0})(?=/)|(?<=\")(?:{0})(?=\"(?!\s*:))".format("|".join(r for r, n in kitlib.ROLES.items() if n != r)))
+_SIMPLE_NAME = re.compile(r"\w[\w.-]*")
 
 
 def folder_names(paths: Any) -> dict[str, str]:
-    """{the template's name of a folder: this vault's}, from a layout. Without those the template cannot be written for:
-    in a name with a space or a folder below another one, its links would lead nowhere."""
-    return {n: paths[role] for role, n in kitlib.ROLES.items() if n != role and _PLAIN_NAME.fullmatch(paths[role])}
+    """{role: this vault's folder}, from a layout, without those the template cannot be written for: in a name with a space or
+    a folder below another one, its links would lead nowhere."""
+    return {role: paths[role] for role, n in kitlib.ROLES.items() if n != role and _SIMPLE_NAME.fullmatch(paths[role])}
 
 
-def in_names(text: str, names: dict[str, str]) -> str | None:
+def in_names(text: str, names: Any) -> str | None:
     """A path or a file of the template with a vault's folder names, or None when it names a folder `names` does not have."""
-    if any(n not in names for n in _NUMBERED.findall(text)):
+    if any(role not in names for role in _FOLDER.findall(text)):
         return None
-    return _NUMBERED.sub(lambda m: names[m.group(0)], text)
+    return _FOLDER.sub(lambda m: names[m.group(0)], text)
+
+
+def _released(rel: str) -> list[str]:
+    """The versions of an own file that releases up to 0.4.0 shipped. All of them had numbered folders."""
+    return _history().get(in_names(rel, kitlib.ROLES) or rel, [])
 
 
 def shipped(rel: str, names: dict[str, str], template: Path | None = None) -> tuple[str, bytes] | None:
@@ -810,7 +816,7 @@ def renamed_own_files(read: Callable[[str], State], recorded: dict[str, str] | N
         if before is None or after is None:
             continue
         ours = fingerprint(before[1])
-        known = files.get(rel) or (ours if ours in _history().get(rel, []) else None)
+        known = files.get(rel) or (ours if ours in _released(rel) else None)
         now = read(before[0])
         if now.data is not None and fingerprint(now.data) == ours:
             handle = m.group(1) if (m := _ACTOR.search(now.data)) else b"human:me"
@@ -830,7 +836,7 @@ def _like(new: bytes, old: bytes | None, actor: bytes) -> bytes:
 def _judge(rel: str, now: State, new: str, recorded: str | None) -> str:
     """same | update | add | yours | deleted | both, for one file: what the kit last wrote, what is there, and
     what it would write. Without a record, a version an old release shipped counts as what the kit wrote."""
-    shipped = _history().get(rel, [])
+    shipped = _released(rel)
     if now.data is None:
         # Never written (it came after the vault's release), or thrown away: only the first is added.
         return "add" if recorded is None and (not shipped or shipped[0] == "") else "deleted"

@@ -16,21 +16,21 @@ from tests.helpers import ROOT, VAULT, kitlib, temp_vault
 sys.path.insert(0, str(ROOT / "mcp"))
 import vault_bridge as ob
 
-EXPECTED_DIRS = ["00-home", "00-home/bases", "01-journal", "01-journal/daily", "01-journal/weekly",
-                 "01-journal/monthly", "01-journal/quarterly", "02-meetings", "03-projects", "04-areas", "05-people", "06-decisions", "07-knowledge",
-                 "08-resources/attachments", "09-archive", "90-templates", "99-system", ".obsidian"]
+EXPECTED_DIRS = ["home", "home/bases", "journal", "journal/daily", "journal/weekly",
+                 "journal/monthly", "journal/quarterly", "meetings", "projects", "areas", "people", "decisions", "knowledge",
+                 "resources/attachments", "archive", "templates", "system", ".obsidian"]
 EXPECTED_TEMPLATES = ["daily", "weekly-review", "monthly-review", "quarterly-review", "meeting", "project",
                       "decision", "person", "team", "area", "concept", "runbook", "spec", "retro"]
 DUE_DATE_RE = re.compile(r"(due|decide by) (\d{4}-\d{2}-\d{2})")
 # Where a note made from each template is filed (conventions.md "Folders"). A retro has no folder of
 # its own, so both plausible homes are exercised.
 TEMPLATE_DESTINATIONS = {
-    "daily": ["01-journal/daily/2026/09"], "weekly-review": ["01-journal/weekly"],
-    "monthly-review": ["01-journal/monthly"], "quarterly-review": ["01-journal/quarterly"],
-    "meeting": ["02-meetings"],
-    "project": ["03-projects"], "area": ["04-areas"], "person": ["05-people"], "team": ["05-people"],
-    "decision": ["06-decisions"], "concept": ["07-knowledge"], "runbook": ["07-knowledge"],
-    "spec": ["07-knowledge"], "retro": ["01-journal/quarterly", "03-projects"],
+    "daily": ["journal/daily/2026/09"], "weekly-review": ["journal/weekly"],
+    "monthly-review": ["journal/monthly"], "quarterly-review": ["journal/quarterly"],
+    "meeting": ["meetings"],
+    "project": ["projects"], "area": ["areas"], "person": ["people"], "team": ["people"],
+    "decision": ["decisions"], "concept": ["knowledge"], "runbook": ["knowledge"],
+    "spec": ["knowledge"], "retro": ["journal/quarterly", "projects"],
 }
 
 
@@ -58,23 +58,23 @@ class VaultStructure(unittest.TestCase):
     def test_daily_notes_config(self):
         cfg = kitlib.obsidian_config(VAULT, "daily-notes.json")
         self.assertEqual(cfg["format"], "[daily]/YYYY/MM/YYYY-MM-DD")
-        self.assertEqual(cfg["folder"], "01-journal")
+        self.assertEqual(cfg["folder"], "journal")
         self.assertTrue((VAULT / cfg["template"]).exists(), "daily template referenced by config must exist")
 
     def test_daily_path_computation_matches_example_note(self):
         import datetime as dt
         p = kitlib.daily_note_path(VAULT, dt.date(2026, 9, 14))
-        self.assertEqual(p, VAULT / "01-journal/daily/2026/09/2026-09-14.md")
+        self.assertEqual(p, VAULT / "journal/daily/2026/09/2026-09-14.md")
         self.assertTrue(p.exists())
 
     def test_month_note_path_matches_example_note(self):
         import datetime as dt
         p = kitlib.month_note_path(VAULT, dt.date(2026, 9, 14))
-        self.assertEqual(p, VAULT / "01-journal/monthly/2026-09.md")
+        self.assertEqual(p, VAULT / "journal/monthly/2026-09.md")
         self.assertTrue(p.exists())
 
     def test_month_note_path_follows_the_daily_notes_folder(self):
-        """The journal folder is read from daily-notes.json, not assumed to be `01-journal`."""
+        """The journal folder is read from daily-notes.json, not assumed to be `journal`."""
         import datetime as dt
         v = temp_vault()
         try:
@@ -91,7 +91,7 @@ class VaultStructure(unittest.TestCase):
 
     def test_templates_present_and_typed(self):
         for t in EXPECTED_TEMPLATES:
-            path = VAULT / "90-templates" / f"{t}.md"
+            path = VAULT / "templates" / f"{t}.md"
             self.assertTrue(path.exists(), f"missing template {t}")
             note = kitlib.parse_note(path, VAULT)
             self.assertIsNone(note.fm_error, f"{t}: {note.fm_error}")
@@ -110,14 +110,14 @@ class VaultStructure(unittest.TestCase):
     def test_every_template_renders_into_a_vault_that_validates(self):
         """A note made from a shipped template must pass `kit.py validate` where it is actually filed.
 
-        Folder-relative body links cannot satisfy this: a path that resolves from 90-templates/ does
+        Folder-relative body links cannot satisfy this: a path that resolves from templates/ does
         not resolve from the destination folder, which is why templates name paths instead of linking.
         """
         self.assertEqual(sorted(TEMPLATE_DESTINATIONS), sorted(EXPECTED_TEMPLATES), "every template needs a destination")
         v = temp_vault()
         try:
             for name, folders in TEMPLATE_DESTINATIONS.items():
-                text = (VAULT / "90-templates" / f"{name}.md").read_text(encoding="utf-8")
+                text = (VAULT / "templates" / f"{name}.md").read_text(encoding="utf-8")
                 for folder in folders:
                     dest = v / folder / f"zz-{name}-{folder.replace('/', '-')}.md"
                     dest.parent.mkdir(parents=True, exist_ok=True)
@@ -132,7 +132,7 @@ class VaultStructure(unittest.TestCase):
         """A month note links the month's days and shows its tasks live; one task lives in one place."""
         import datetime as dt
         day = dt.date(2026, 9, 14)
-        text = (VAULT / "90-templates/monthly-review.md").read_text(encoding="utf-8")
+        text = (VAULT / "templates/monthly-review.md").read_text(encoding="utf-8")
         body = kitlib.split_frontmatter(kitlib.render_template(text, "2026-09", day))[1]
         month = kitlib.daily_note_path(VAULT, day).parent.relative_to(VAULT).as_posix()
         queries = re.findall(r"```query\n(.*?)\n```", body, re.S)
@@ -143,16 +143,16 @@ class VaultStructure(unittest.TestCase):
         self.assertNotRegex(outside, r"(?m)^\s*- \[[ xX]\]", "a month note must not carry copies of tasks")
 
     def test_journal_views_include_the_month_notes(self):
-        journal = yaml.safe_load((VAULT / "00-home/bases/journal.base").read_text(encoding="utf-8"))
+        journal = yaml.safe_load((VAULT / "home/bases/journal.base").read_text(encoding="utf-8"))
         view = next((v for v in journal["views"] if v["name"] == "Monthly Reviews"), None)
         self.assertIsNotNone(view, "journal.base needs a Monthly Reviews view")
-        self.assertIn('file.inFolder("01-journal/monthly")', view["filters"]["and"])
-        overview = (VAULT / "00-home/bases/overview.base").read_text(encoding="utf-8")
+        self.assertIn('file.inFolder("journal/monthly")', view["filters"]["and"])
+        overview = (VAULT / "home/bases/overview.base").read_text(encoding="utf-8")
         self.assertIn('\'type == "monthly"\'', overview, "the dashboard's Reviews view must show month notes")
 
     def test_templates_carry_no_relative_body_links(self):
         for name in EXPECTED_TEMPLATES:
-            path = VAULT / "90-templates" / f"{name}.md"
+            path = VAULT / "templates" / f"{name}.md"
             body = kitlib._strip_unrendered(kitlib.parse_note(path, VAULT).body)
             targets = [m.group(1) for m in kitlib.MD_LINK_RE.finditer(body)]
             local = [x for x in targets if kitlib.local_link(x) is not None]
@@ -161,20 +161,20 @@ class VaultStructure(unittest.TestCase):
     def test_required_ontology_properties_are_prefilled_in_templates(self):
         onto = kitgraph.load_ontology(VAULT)
         for name in EXPECTED_TEMPLATES:
-            note = kitlib.parse_note(VAULT / "90-templates" / f"{name}.md", VAULT)
+            note = kitlib.parse_note(VAULT / "templates" / f"{name}.md", VAULT)
             fm = note.frontmatter or {}
             for prop, spec in onto.props(str(fm.get("type"))).items():
                 if spec.required:
                     self.assertNotIn(fm.get(prop), (None, "", []), f"{name}.md: `{prop}` is required and must ship filled")
 
     def test_templates_folder_configured(self):
-        self.assertEqual(kitlib.obsidian_config(VAULT, "templates.json")["folder"], "90-templates")
+        self.assertEqual(kitlib.obsidian_config(VAULT, "templates.json")["folder"], "templates")
 
     def test_markdown_links_and_relative_format_enabled(self):
         app = kitlib.obsidian_config(VAULT, "app.json")
         self.assertTrue(app["useMarkdownLinks"], "OKF consumers read markdown links, not wikilinks")
         self.assertEqual(app["newLinkFormat"], "relative")
-        self.assertIn("09-archive/", app["userIgnoreFilters"])
+        self.assertIn("archive/", app["userIgnoreFilters"])
 
     def test_core_plugins_needed_are_enabled(self):
         core = json.loads((VAULT / ".obsidian/core-plugins.json").read_text(encoding="utf-8"))
@@ -190,7 +190,7 @@ class VaultStructure(unittest.TestCase):
             self.assertTrue((VAULT / item["path"]).exists(), item["path"])
 
     def test_bases_parse_and_have_unique_named_views(self):
-        for base in (VAULT / "00-home/bases").glob("*.base"):
+        for base in (VAULT / "home/bases").glob("*.base"):
             data = yaml.safe_load(base.read_text(encoding="utf-8"))
             names = [v["name"] for v in data["views"]]
             self.assertEqual(len(names), len(set(names)), f"duplicate view names in {base.name}")
@@ -202,14 +202,14 @@ class VaultStructure(unittest.TestCase):
                     self.assertIn(s.get("direction"), ("ASC", "DESC"))
 
     def test_dashboard_embeds_every_overview_view(self):
-        dash = (VAULT / "00-home/dashboard.md").read_text(encoding="utf-8")
-        data = yaml.safe_load((VAULT / "00-home/bases/overview.base").read_text(encoding="utf-8"))
+        dash = (VAULT / "home/dashboard.md").read_text(encoding="utf-8")
+        data = yaml.safe_load((VAULT / "home/bases/overview.base").read_text(encoding="utf-8"))
         missing = [v["name"] for v in data["views"] if f"#{v['name']}]]" not in dash and v["name"] not in ("Decisions",)]
         self.assertEqual(missing, [], "dashboard should surface every overview view (Decisions lives in the decision log)")
 
     def test_ontology_and_context_ship_with_the_vault(self):
         import yaml
-        onto = yaml.safe_load((VAULT / "99-system/ontology.yml").read_text(encoding="utf-8"))
+        onto = yaml.safe_load((VAULT / "system/ontology.yml").read_text(encoding="utf-8"))
         self.assertIn("project", onto["classes"]); self.assertIn("supersedes", onto["edges"])
         ctx = json.loads((VAULT / "context.jsonld").read_text(encoding="utf-8"))["@context"]
         self.assertEqual(ctx["title"], "dcterms:title"); self.assertEqual(ctx["Person"], "schema:Person")
@@ -229,18 +229,18 @@ class VaultStructure(unittest.TestCase):
 
     def test_sample_open_decision_is_traceable_to_an_open_action(self):
         """The briefing pack must not list as open what the vault already recorded as decided."""
-        section = _section(kitlib.parse_note(VAULT / "00-home/priorities.md", VAULT).body, "Open decisions")
+        section = _section(kitlib.parse_note(VAULT / "home/priorities.md", VAULT).body, "Open decisions")
         dates = DUE_DATE_RE.findall(section)
         self.assertTrue(dates, "the sample should show at least one dated open decision")
         open_tasks = "\n".join(l for n in kitlib.load_vault(VAULT) for l in n.body.splitlines()
-                               if l.lstrip().startswith("- [ ]") and not n.rel.startswith("90-templates/"))
+                               if l.lstrip().startswith("- [ ]") and not n.rel.startswith("templates/"))
         for _, date in dates:
             self.assertIn(date, open_tasks, f"priorities.md waits on {date}, but no open action anywhere carries it")
 
     def test_shipped_ontology_matches_the_default_copy(self):
         """config/ontology.yml is the fallback kitgraph loads for a vault without one: same bytes, no drift."""
         self.assertEqual((ROOT / "config/ontology.yml").read_bytes(),
-                         (VAULT / "99-system/ontology.yml").read_bytes())
+                         (VAULT / "system/ontology.yml").read_bytes())
 
     def test_ontology_never_tolerates_a_status_kitlib_rejects(self):
         """One verdict per value: the graph layer must not normalise what `validate` hard-errors on."""
@@ -280,12 +280,12 @@ class RootCaptureAndPrivateFolders(unittest.TestCase):
         self.assertNotIn("Inbox.md", kitlib.build_index(self.vault))
 
     def test_an_inbox_below_the_root_is_an_ordinary_note(self):
-        (self.vault / "07-knowledge/Inbox.md").write_text("# not the root inbox\n", encoding="utf-8", newline="\n")
+        (self.vault / "knowledge/Inbox.md").write_text("# not the root inbox\n", encoding="utf-8", newline="\n")
         errors = kitlib.validate_okf(self.vault).errors
-        self.assertTrue(any(e.startswith("07-knowledge/Inbox.md: missing YAML frontmatter") for e in errors), errors)
+        self.assertTrue(any(e.startswith("knowledge/Inbox.md: missing YAML frontmatter") for e in errors), errors)
 
     def test_private_folders_are_invisible_to_validate_links_index_graph_and_bridge(self):
-        for rel in ("_private/x.md", "03-projects/_scratch/y.md"):
+        for rel in ("_private/x.md", "projects/_scratch/y.md"):
             path = self.vault / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text("---\ntype: concept\ndescription: kept private\n---\n[[nowhere]]\n",

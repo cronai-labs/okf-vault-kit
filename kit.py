@@ -544,16 +544,16 @@ def _copy_template_config(target: Path) -> None:
         shutil.copyfile(src, target / kitlib.CONFIG_REL)
 
 def _init_names(target: Path, asked: str | None) -> dict[str, str]:
-    """{the template's name of a folder: the one it gets in `target`}. A new vault gets the plain names unless asked
-    otherwise. One that has some of the folders keeps their names, and gets the missing ones in the same manner."""
-    layout, folders = kitlib.vault_layout(target), {role: n for role, n in kitlib.ROLES.items() if n != role}
-    there = {role for role in folders if role in layout.declared or (target / layout[role]).is_dir()}
-    if asked and (other := sorted(layout[r] for r in there if layout[r] != (folders[r] if asked == "numbered" else r))):
+    """{role: the folder it gets in `target`}. A new vault gets the plain names unless asked otherwise. One that has some of
+    the folders keeps their names, and gets the missing ones in the same manner."""
+    layout, numbers = kitlib.vault_layout(target), {role: n for role, n in kitlib.ROLES.items() if n != role}
+    there = {role for role in numbers if role in layout.declared or (target / layout[role]).is_dir()}
+    if asked and (other := sorted(layout[r] for r in there if layout[r] != (numbers[r] if asked == "numbered" else r))):
         sys.exit(f"refused: this vault has {', '.join(other[:3])}{' and more' if len(other) > 3 else ''} already; `kit.py layout --to {asked}` "
                  "renames its folders — nothing was written")
-    numbered = asked == "numbered" or (not asked and any(layout[r] == folders[r] for r in there))
+    numbered = asked == "numbered" or (not asked and any(layout[r] == numbers[r] for r in there))
     own = kitupgrade.folder_names(layout)                # without a name the template's links could not follow
-    return {n: own[n] if role in there and n in own else n if numbered else role for role, n in folders.items()}
+    return {role: own[role] if role in there and role in own else n if numbered else role for role, n in numbers.items()}
 
 
 def _copy_template(target: Path, names: dict[str, str]) -> None:
@@ -563,7 +563,7 @@ def _copy_template(target: Path, names: dict[str, str]) -> None:
         left_out = ignore(folder, [*dirs, *files])
         dirs[:] = [d for d in dirs if d not in left_out]
         here = Path(folder).relative_to(TEMPLATE_VAULT)
-        (target / kitupgrade.in_names(here.as_posix(), names)).mkdir(parents=True, exist_ok=True)
+        (target / kitupgrade.in_names(f"{here.as_posix()}/", names)).mkdir(parents=True, exist_ok=True)
         for name in (f for f in files if f not in left_out):
             rel, data = kitupgrade.shipped((here / name).as_posix(), names, TEMPLATE_VAULT)
             (target / rel).write_bytes(data)
@@ -610,7 +610,7 @@ def cmd_init(args) -> int:
                 skipped += 1
                 continue
             # `by: human:me` — the frontmatter actor, not every occurrence of the token. A blind
-            # replace rewrote the prose of 99-system/getting-started.md, whose whole job is to
+            # replace rewrote the prose of system/getting-started.md, whose whole job is to
             # tell the reader to replace `human:me`, into an instruction contradicting itself —
             # and would do the same to the user's own notes on a later `init --force`.
             if "by: human:me" in text:
@@ -676,7 +676,7 @@ def _write_kit_config(vault: Path, collection: str, names: dict[str, str]) -> No
             with path.open("a", encoding="utf-8", newline="\n") as fh:
                 fh.write(f"collection: {json.dumps(collection)}\n")
         return
-    chosen = "".join(f"  {role}: {names[n]}\n" for role, n in kitlib.ROLES.items() if names.get(n, n) != n)
+    chosen = "".join(f"  {role}: {name}\n" for role, name in names.items() if name != kitlib.ROLES[role])
     path.write_text(f"# written by `kit.py init` — hand edits are fine (docs/tools.md)\n"
                     f"collection: {json.dumps(collection)}   # the qmd collection `kit.py llm ask` searches\n"
                     + (f"# which folder is which (docs/tools.md)\nlayout:\n{chosen}" if chosen else ""),
@@ -1651,7 +1651,7 @@ def _lines_referencing(path: Path, targets: set[Path], vault: Path) -> list[int]
 
     Whole-line removal is right for every shape these references take — a list item, a table row,
     a numbered priority — and a link inside a code span is a naming example, not a reference, so
-    `99-system/conventions.md` keeps the filename it teaches with.
+    `system/conventions.md` keeps the filename it teaches with.
     """
     out: list[int] = []
     in_fence = False

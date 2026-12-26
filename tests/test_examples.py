@@ -34,14 +34,14 @@ class TheSetIsMachineDefined(unittest.TestCase):
 
     def test_the_example_named_people_are_marked(self):
         """They carried their marker in the filename only, so a reader kept two fake colleagues."""
-        for rel in ("05-people/alex-example.md", "05-people/sam-example.md"):
+        for rel in ("people/alex-example.md", "people/sam-example.md"):
             note = kitlib.parse_note(VAULT / rel, VAULT)
             self.assertIs((note.frontmatter or {}).get("example"), True, rel)
 
     def test_nothing_unexpected_is_marked(self):
         """A hub that merely links to samples must not be swept away with them."""
         for rel in marked(VAULT):
-            self.assertFalse(rel.startswith(("00-home/", "99-system/")),
+            self.assertFalse(rel.startswith(("home/", "system/")),
                              f"{rel} is a hub, not a sample")
 
 
@@ -73,7 +73,7 @@ class RemovalLeavesAWorkingVault(unittest.TestCase):
 
     def test_frontmatter_lists_are_pruned(self):
         """`people: [Alex Example]` resolves by title, so a dangling entry turns --strict red."""
-        team = self.vault / "05-people/team-platform-engineering.md"
+        team = self.vault / "people/team-platform-engineering.md"
         self.assertIn("Alex Example", team.read_text(encoding="utf-8"))
         run("examples", "remove", "--vault", str(self.vault))
         people = (kitlib.parse_note(team, self.vault).frontmatter or {}).get("people", [])
@@ -86,7 +86,7 @@ class RemovalLeavesAWorkingVault(unittest.TestCase):
         Now only the ontology's reference properties are pruned, and only an entry that names a
         sample by link, file name or full title. An alias alone is a name the user may share.
         """
-        rel = "02-meetings/2026-10-01-real-sync.md"
+        rel = "meetings/2026-10-01-real-sync.md"
         (self.vault / rel).write_text(
             "---\ntype: meeting\ntitle: Real sync\ndescription: probe\ndate: 2026-10-01\n"
             "people: [Alex, Jordan, \"[[sam-example]]\", Alex Example]\n"
@@ -100,9 +100,9 @@ class RemovalLeavesAWorkingVault(unittest.TestCase):
         self.assertEqual(fm.get("keywords"), ["Alex Example", "Sam Example"], "not a reference property in the ontology")
 
     def test_a_filename_taught_in_a_code_span_survives(self):
-        """99-system/conventions.md names a sample file to teach kebab-case. It is not a link."""
+        """system/conventions.md names a sample file to teach kebab-case. It is not a link."""
         run("examples", "remove", "--vault", str(self.vault))
-        text = (self.vault / "99-system/conventions.md").read_text(encoding="utf-8")
+        text = (self.vault / "system/conventions.md").read_text(encoding="utf-8")
         self.assertIn("2026-09-11-search-relaunch-sync.md", text)
 
     def test_dry_run_changes_nothing(self):
@@ -127,7 +127,7 @@ class TheShippedViewsAreNotEmpty(unittest.TestCase):
                   for n in kitlib.load_vault(VAULT)
                   if (n.frontmatter or {}).get("type") == "decision"]
         self.assertIn("open", states,
-                      "00-home/bases/overview.base filters state == open and would render empty")
+                      "home/bases/overview.base filters state == open and would render empty")
 
 
 if __name__ == "__main__":

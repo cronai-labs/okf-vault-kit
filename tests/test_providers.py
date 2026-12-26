@@ -153,16 +153,16 @@ class CollectionScope(unittest.TestCase):
 
 class QmdHitIds(unittest.TestCase):
     def test_a_qmd_uri_becomes_a_vault_relative_path(self):
-        self.assertEqual(kp.hit_rel("qmd://vault/07-knowledge/hybrid-search.md"), "07-knowledge/hybrid-search.md")
-        self.assertEqual(kp.hit_rel("qmd://vault/07-knowledge/hybrid-search.md?index=other"),
-                         "07-knowledge/hybrid-search.md")
-        self.assertEqual(kp.hit_rel("07-knowledge/hybrid-search.md"), "07-knowledge/hybrid-search.md")
+        self.assertEqual(kp.hit_rel("qmd://vault/knowledge/hybrid-search.md"), "knowledge/hybrid-search.md")
+        self.assertEqual(kp.hit_rel("qmd://vault/knowledge/hybrid-search.md?index=other"),
+                         "knowledge/hybrid-search.md")
+        self.assertEqual(kp.hit_rel("knowledge/hybrid-search.md"), "knowledge/hybrid-search.md")
 
     def test_a_qmd_hit_resolves_to_a_graph_node(self):
         """The graph packs `llm ask --graph` attaches hang on this: a collection-prefixed id matches nothing."""
         g = kitgraph.build_graph(VAULT)
-        nid = kitgraph.resolve_id(g, kp.hit_rel("qmd://vault/07-knowledge/hybrid-search.md"))
-        self.assertEqual(nid, "07-knowledge/hybrid-search.md")
+        nid = kitgraph.resolve_id(g, kp.hit_rel("qmd://vault/knowledge/hybrid-search.md"))
+        self.assertEqual(nid, "knowledge/hybrid-search.md")
 
 
 class QmdIsNotAllowedToHang(unittest.TestCase):

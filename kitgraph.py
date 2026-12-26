@@ -1,6 +1,6 @@
 """kitgraph — the vault as an explicit graph.
 
-Ontology (vault/99-system/ontology.yml) → validation of ranges, enums, required props, references.
+Ontology (vault/system/ontology.yml) → validation of ranges, enums, required props, references.
 Graph build: notes, actors, sources as nodes; ref-properties, body links, citations, provenance as edges.
 Derived facts: inverse edges, transitive closure, trust tier, staleness, at-risk, superseded.
 Exports: JSON, N-Triples, JSON-LD (via vault/context.jsonld), SQLite (stdlib sqlite3).

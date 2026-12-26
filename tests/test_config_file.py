@@ -38,7 +38,7 @@ import vault_bridge as ob
 
 KIT = [sys.executable, str(ROOT / "kit.py")]
 NEW, OLD = kitlib.CONFIG_REL, kitlib.LEGACY_CONFIG_REL
-OPEN_CONFIG = CONFIG + '  open_folders: ["04-Areas", "07-knowledge", "08-RESOURCES"]\n'
+OPEN_CONFIG = CONFIG + '  open_folders: ["Areas", "knowledge", "RESOURCES"]\n'
 # The .gitignore `init` wrote before #135 (#54), and the user's own lines around it.
 OLD_INIT_BLOCK = ("# per-machine kit state: graph, bridge audit log, proposals, agent settings\n"
                   ".kit/*\n"
@@ -74,7 +74,7 @@ class _Vault(unittest.TestCase):
 class TheResolver(_Vault):
     def test_the_new_file_is_read(self):
         self.assertEqual(kitlib.config_rel(self.v), NEW)
-        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("Areas/Board",))
         self.assertIs(kitlib.confidentiality(self.v, NO_FM_REL), True)
         write(self.v, NEW, CONFIG + 'collection: "notes-here"\n')
         self.assertEqual(kitproviders.read_config(self.v)["collection"], "notes-here")
@@ -137,16 +137,16 @@ class TheResolver(_Vault):
             kitlib.confidentiality_policy(self.v)
         self.assertIsNone(kitlib.confidentiality(self.v, OPEN_REL))
         write(self.v, NEW, CONFIG)
-        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",), "the new one wins")
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("Areas/Board",), "the new one wins")
         (self.v / NEW).unlink()
         (self.v / OLD).unlink()
         self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ())
 
     def test_with_both_files_the_new_one_wins_and_validate_and_doctor_say_the_old_is_ignored(self):
-        write(self.v, OLD, 'confidentiality:\n  confidential_folders: ["03-projects"]\n')
+        write(self.v, OLD, 'confidentiality:\n  confidential_folders: ["projects"]\n')
         self.assertEqual(kitlib.config_rel(self.v), NEW)
         self.assertIs(kitlib.confidentiality(self.v, NO_FM_REL), True)
-        self.assertIs(kitlib.confidentiality(self.v, "03-projects/search-relaunch.md"), False, "the old file is not read")
+        self.assertIs(kitlib.confidentiality(self.v, "projects/search-relaunch.md"), False, "the old file is not read")
         r = run("validate", "--vault", str(self.v))
         self.assertIn(".kit/config.yml is ignored, since .okf-vault-kit.yaml exists and wins", r.stdout)
         self.assertNotIn(MOVED, r.stdout + r.stderr)
@@ -274,7 +274,7 @@ class Readers(_Vault):
                 self.assertEqual(((self.v / SETTINGS).read_bytes(), (self.v / MANIFEST).read_bytes()), before)
         self.assertEqual(kitagent.doctor_row(self.v), (SETTINGS, f"cannot check: {MOVED_ERROR}"))
         self.assertEqual(migrate(self.v, "--apply").returncode, 0, "migrate works on a vault the readers refuse")
-        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("Areas/Board",))
         self.assertEqual(agent(self.v, "--check").returncode, 0)
 
 
@@ -312,7 +312,7 @@ class Migrate(_Vault):
                          "only init's block changes; the rest, line endings included, stays")
         self.assertEqual(sorted(p.name for p in self.v.iterdir() if p.name.startswith(".okf")), [kitlib.LOCK_REL, NEW],
                          "the config and the schema it is at now (#146), and no temp file left")
-        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("04-Areas/Board",))
+        self.assertEqual(kitlib.confidentiality_policy(self.v).declared_folders, ("Areas/Board",))
         after = self.state()
         r = migrate(self.v, "--apply")
         self.assertEqual(r.returncode, 0, r.stderr)
@@ -521,8 +521,8 @@ class TheBridge(_Vault):
                 call()
         self.assertEqual((self.v / NEW).read_text(encoding="utf-8"), "collection: mine\n")
         self.assertFalse((self.v / (NEW + ".md")).exists())
-        g.create_note("03-projects/allowed", "fine")         # the deny list is not a blanket refusal
-        self.assertTrue((self.v / "03-projects/allowed.md").exists())
+        g.create_note("projects/allowed", "fine")         # the deny list is not a blanket refusal
+        self.assertTrue((self.v / "projects/allowed.md").exists())
 
     def test_help_names_the_default_list(self):
         r = subprocess.run([sys.executable, str(ROOT / "mcp" / "vault_bridge.py"), "--help"], capture_output=True,

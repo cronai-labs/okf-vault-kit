@@ -19,7 +19,7 @@ from unittest import mock
 import kit
 import kitlayout
 import kitupgrade
-from tests.helpers import kitlib
+from tests.helpers import VAULT, kitlib, temp_vault
 from tests.test_confidential_floor import write
 from tests.test_schema_lock import main
 from tests.test_upgrade import LOCK, NEW, Killed, _Vault, tree
@@ -609,6 +609,28 @@ class NewVaults(_Vault):
         self.assertEqual(kitlib.vault_schema(v).number, kitlib.LAYOUT_SCHEMA)
         self.assertIn("nothing to do", main("upgrade", "--vault", str(v))[1])
         self.assertIn("nothing to do", main("layout", "--to", "plain", "--vault", str(v))[1])
+
+    def test_the_template_names_its_folders_so_that_any_name_can_be_put_in(self):
+        """`people` is a word as well. In the template a folder is `people/`, or "people" in a setting or a search: only then is
+        it renamed. This finds one written any other way, and a word that looks like a folder."""
+        roles = [r for r, n in kitlib.ROLES.items() if n != r]
+        odd = {r: f"x{n}x" for n, r in enumerate(roles)}
+        there = {v: k for k, v in odd.items()}
+        back = re.compile("|".join(there))
+        for rel, (data, _) in tree(VAULT).items():
+            if rel.startswith(".kit/"):
+                continue
+            place, text = kitupgrade.shipped(rel, odd)
+            self.assertEqual(back.sub(lambda m: there[m.group(0)], text.decode("utf-8")), data.decode("utf-8"), rel)
+            self.assertFalse(place.startswith(tuple(f"{r}/" for r in roles)))
+            for word in re.findall(r"`([^`\n]+)`", data.decode("utf-8")):
+                self.assertNotIn(word, set(roles) - {"people", "system"}, f"{rel}: write `{word}/` for the folder (those two alone are a property and a type)")
+        v = temp_vault(odd)
+        self.addCleanup(shutil.rmtree, v.parent, ignore_errors=True)
+        write(v, NEW, "layout:\n" + "".join(f"  {r}: {n}\n" for r, n in odd.items()))
+        write(v, LOCK, json.dumps({"schema": kitlib.LAYOUT_SCHEMA, "kit": kitlib.KIT_VERSION}))
+        code, out, _ = main("validate", "--strict", "--vault", str(v))
+        self.assertEqual(code, 0, out)
 
     def test_numbered_on_request_and_both_ways_between_them(self):
         """The same vault, whether made with a kind of names or renamed to it: prose, history of kit files and all."""

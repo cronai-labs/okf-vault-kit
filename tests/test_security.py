@@ -36,31 +36,31 @@ class PolicyLayer(unittest.TestCase):
     def test_defaults_deny_people_and_system_writes(self):
         g = guarded(self.vault)
         with self.assertRaises(bp.PolicyError):
-            g.append_note("05-people/alex-example.md", "- [ ] sneaky")
+            g.append_note("people/alex-example.md", "- [ ] sneaky")
         with self.assertRaises(bp.PolicyError):
-            g.set_property("99-system/conventions.md", "type", "x")
+            g.set_property("system/conventions.md", "type", "x")
         with self.assertRaises(bp.PolicyError):
             g.create_note("index.md", "hijack")
-        self.assertEqual(g.append_note("03-projects/search-relaunch.md", "- 2026-09-14 — ok"), "03-projects/search-relaunch.md")
+        self.assertEqual(g.append_note("projects/search-relaunch.md", "- 2026-09-14 — ok"), "projects/search-relaunch.md")
 
     def test_confidential_hidden_by_default(self):
         g = guarded(self.vault)
         with self.assertRaises(bp.PolicyError):
             g.read_note("alex-example")
-        self.assertFalse(any("alex-example" in f for f in g.list_files("05-people")))
+        self.assertFalse(any("alex-example" in f for f in g.list_files("people")))
         self.assertFalse(any("alex-example" in h["file"] for h in g.search("Alex Example", 20)))
-        self.assertFalse(any("05-people/alex" in t["file"] for t in g.todos()["tasks"]))
+        self.assertFalse(any("people/alex" in t["file"] for t in g.todos()["tasks"]))
         with self.assertRaises(bp.PolicyError):
             g.graph_context("alex-example")
-        self.assertIn("Alex Example", g.read_note("03-projects/search-relaunch.md"), "internal notes stay readable")
+        self.assertIn("Alex Example", g.read_note("projects/search-relaunch.md"), "internal notes stay readable")
         shown = guarded(self.vault, hide_confidential=False)
         self.assertIn("type: person", shown.read_note("alex-example"))
 
     def test_hidden_hits_do_not_use_up_the_search_limit(self):
         """The backend applied `limit` before the policy filtered, so confidential notes that
         ranked first left the model with fewer hits than it asked for — or none."""
-        ranked = ["05-people/alex-example.md", "05-people/sam-example.md",
-                  "07-knowledge/hybrid-search.md", "07-knowledge/reindex-qmd.md", "03-projects/search-relaunch.md"]
+        ranked = ["people/alex-example.md", "people/sam-example.md",
+                  "knowledge/hybrid-search.md", "knowledge/reindex-qmd.md", "projects/search-relaunch.md"]
 
         class Ranked:
             calls = 0
@@ -70,7 +70,7 @@ class PolicyLayer(unittest.TestCase):
                 return [{"file": f, "title": f, "score": 1, "snippet": ""} for f in ranked[:limit]]
 
         g = bp.Guarded(Ranked(), bp.Policy(audit_path=None), self.vault)
-        self.assertEqual([h["file"] for h in g.search("x", 2)], ["07-knowledge/hybrid-search.md", "07-knowledge/reindex-qmd.md"])
+        self.assertEqual([h["file"] for h in g.search("x", 2)], ["knowledge/hybrid-search.md", "knowledge/reindex-qmd.md"])
         self.assertEqual(Ranked.calls, 1, "one backend search per tool call: each can be a qmd spawn that may run into its timeout")
         self.assertEqual(len(g.search("x", 10)), 3, "never more than exist")
 
@@ -90,7 +90,7 @@ class PolicyLayer(unittest.TestCase):
         g = guarded(link)
         with self.assertRaises(bp.PolicyError):
             g.read_note("alex-example")
-        self.assertFalse(any("alex-example" in f for f in g.list_files("05-people")))
+        self.assertFalse(any("alex-example" in f for f in g.list_files("people")))
 
     def test_unresolvable_reference_fails_closed(self):
         """If we cannot say what a reference points at, it must not default to 'safe to read'."""
@@ -102,22 +102,22 @@ class PolicyLayer(unittest.TestCase):
         the check sat outside the try, so a listing that met one became an error instead of a verdict."""
         if sys.platform.startswith("win") or getattr(os, "geteuid", lambda: 1)() == 0:
             self.skipTest("needs a directory mode the process actually honours")
-        sub = self.vault / "03-projects/locked"
+        sub = self.vault / "projects/locked"
         sub.mkdir()
         (sub / "inside.md").write_text("---\ntype: note\nsensitivity: internal\n---\n", encoding="utf-8", newline="\n")
         g = guarded(self.vault)
         os.chmod(sub, 0)
         try:
-            self.assertTrue(g._confidential("03-projects/locked/inside.md"))
+            self.assertTrue(g._confidential("projects/locked/inside.md"))
         finally:
             os.chmod(sub, stat.S_IRWXU)
-        self.assertFalse(g._confidential("03-projects/no-such-note"), "a reference to no file has nothing to hide")
+        self.assertFalse(g._confidential("projects/no-such-note"), "a reference to no file has nothing to hide")
 
     def test_minutes_result_names_no_confidential_person_or_project(self):
         """The tool's result, and the note it writes, used to name exactly the confidential notes the
         recap mentioned: one call told the model which names are confidential (#52). Under the default
         policy a name is returned as the note's `people:` holds it, as written, never as a path."""
-        (self.vault / "03-projects/kestrel.md").write_text(
+        (self.vault / "projects/kestrel.md").write_text(
             "---\ntype: project\ntitle: Codename Kestrel\ndescription: d\nstate: active\nsensitivity: confidential\n---\n# K\n",
             encoding="utf-8", newline="\n")
         recap = "alex example, Sam and the Codename Kestrel team met.\nDecision: ship it\n"
@@ -126,7 +126,7 @@ class PolicyLayer(unittest.TestCase):
         self.assertIsNone(res["project"])
         self.assertFalse(res["marked_confidential"])
         dumped = json.dumps(res)
-        for leak in ("alex-example", "sam-example", "Alex Example", "Sam Example", "05-people", "kestrel.md", "Kestrel"):
+        for leak in ("alex-example", "sam-example", "Alex Example", "Sam Example", "people/", "kestrel.md", "Kestrel"):
             self.assertNotIn(leak, dumped)
         written = kitlib.parse_note(self.vault / res["path"], self.vault).frontmatter
         self.assertEqual((written["people"], written.get("attendees"), written["project"], written["sensitivity"]),
@@ -158,13 +158,13 @@ class PolicyLayer(unittest.TestCase):
         self.assertNotIn("Zed", json.dumps(graph))
 
     def test_minutes_with_show_confidential_raises_the_note(self):
-        (self.vault / "03-projects/kestrel.md").write_text(
+        (self.vault / "projects/kestrel.md").write_text(
             "---\ntype: project\ntitle: Codename Kestrel\ndescription: d\nstate: active\nsensitivity: confidential\n---\n# K\n",
             encoding="utf-8", newline="\n")
         recap = "Alex Example, Sam Example and the Codename Kestrel team met.\nDecision: ship it\n"
         shown = guarded(self.vault, hide_confidential=False).file_minutes(recap, "Shown sync", "2026-09-24")
-        self.assertEqual(set(shown["people"]), {"05-people/alex-example.md", "05-people/sam-example.md"})
-        self.assertEqual(shown["project"], "03-projects/kestrel.md")
+        self.assertEqual(set(shown["people"]), {"people/alex-example.md", "people/sam-example.md"})
+        self.assertEqual(shown["project"], "projects/kestrel.md")
         self.assertTrue(shown["marked_confidential"])
         written = kitlib.parse_note(self.vault / shown["path"], self.vault).frontmatter
         self.assertEqual(written["sensitivity"], "confidential")
@@ -175,36 +175,36 @@ class PolicyLayer(unittest.TestCase):
         with self.assertRaises(bp.PolicyError):
             ro.daily_append("- x")
         self.assertTrue(ro.search("qmd", 3))
-        narrow = guarded(self.vault, allow_write=("02-meetings",))
+        narrow = guarded(self.vault, allow_write=("meetings",))
         with self.assertRaises(bp.PolicyError):
-            narrow.append_note("03-projects/search-relaunch.md", "x")
-        self.assertTrue(narrow.create_note("02-meetings/2026-09-30-x", "# x").startswith("02-meetings/"))
+            narrow.append_note("projects/search-relaunch.md", "x")
+        self.assertTrue(narrow.create_note("meetings/2026-09-30-x", "# x").startswith("meetings/"))
 
     def test_size_and_rate_limits(self):
         g = guarded(self.vault, max_write_bytes=50, max_writes_per_minute=2)
         with self.assertRaises(bp.PolicyError):
-            g.append_note("03-projects/search-relaunch.md", "x" * 51)
-        g.append_note("03-projects/search-relaunch.md", "- one"); g.append_note("03-projects/search-relaunch.md", "- two")
+            g.append_note("projects/search-relaunch.md", "x" * 51)
+        g.append_note("projects/search-relaunch.md", "- one"); g.append_note("projects/search-relaunch.md", "- two")
         with self.assertRaises(bp.PolicyError):
-            g.append_note("03-projects/search-relaunch.md", "- three")
+            g.append_note("projects/search-relaunch.md", "- three")
 
     def test_propose_mode_and_audit(self):
         g = guarded(self.vault, propose=True)
-        before = (self.vault / "03-projects/search-relaunch.md").read_text(encoding="utf-8")
-        out = g.append_note("03-projects/search-relaunch.md", "- proposed line")
+        before = (self.vault / "projects/search-relaunch.md").read_text(encoding="utf-8")
+        out = g.append_note("projects/search-relaunch.md", "- proposed line")
         self.assertTrue(out.startswith("proposed:"))
-        self.assertEqual((self.vault / "03-projects/search-relaunch.md").read_text(encoding="utf-8"), before, "nothing written")
+        self.assertEqual((self.vault / "projects/search-relaunch.md").read_text(encoding="utf-8"), before, "nothing written")
         pending = g.proposals.pending(); self.assertEqual(len(pending), 1); self.assertEqual(pending[0]["tool"], "append_note")
         audit = [json.loads(l) for l in (self.vault / ".kit/bridge-audit.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertEqual(audit[-1]["tool"], "append_note"); self.assertTrue(audit[-1]["ok"])
         with self.assertRaises(bp.PolicyError):
-            g.append_note("05-people/alex-example.md", "x")
+            g.append_note("people/alex-example.md", "x")
         audit = [json.loads(l) for l in (self.vault / ".kit/bridge-audit.jsonl").read_text(encoding="utf-8").splitlines()]
         self.assertFalse(audit[-1]["ok"]); self.assertIn("denied", audit[-1]["detail"])
 
     def test_bridge_flags_selftest(self):
         r = subprocess.run([sys.executable, str(ROOT / "mcp/vault_bridge.py"), "--backend", "fs", "--vault", str(self.vault),
-                            "--read-only", "--propose", "--allow-write", "02-meetings", "--no-audit", "--selftest"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
+                            "--read-only", "--propose", "--allow-write", "meetings", "--no-audit", "--selftest"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
         self.assertIn("policy: read-only; propose; confidential hidden", r.stdout)
 
@@ -219,41 +219,41 @@ class PolicyLayer(unittest.TestCase):
     def test_deny_list_sees_the_path_the_write_lands_on(self):
         """Every spelling of a denied note: short name, `..`, and a different case."""
         g = guarded(self.vault)
-        before = (self.vault / "05-people/alex-example.md").read_text(encoding="utf-8")
-        for name in ("alex-example", "03-projects/../05-people/alex-example", "05-People/alex-example", "05-PEOPLE/injected"):
+        before = (self.vault / "people/alex-example.md").read_text(encoding="utf-8")
+        for name in ("alex-example", "projects/../people/alex-example", "People/alex-example", "PEOPLE/injected"):
             with self.assertRaises(bp.PolicyError, msg=name):
                 g.create_note(name, "OVERWRITTEN BY MODEL", overwrite=True)
         with self.assertRaises(bp.PolicyError):
-            g.append_note("05-People/alex-example", "- sneaky")
+            g.append_note("People/alex-example", "- sneaky")
         with self.assertRaises(bp.PolicyError):
-            g.set_property("05-People/alex-example", "state", "done")
+            g.set_property("People/alex-example", "state", "done")
         with self.assertRaises(bp.PolicyError):
             g.append_note("Log", "* **Creation**: forged entry")
-        self.assertEqual((self.vault / "05-people/alex-example.md").read_text(encoding="utf-8"), before)
-        narrow = guarded(self.vault, allow_write=("00-home",))
+        self.assertEqual((self.vault / "people/alex-example.md").read_text(encoding="utf-8"), before)
+        narrow = guarded(self.vault, allow_write=("home",))
         with self.assertRaises(bp.PolicyError):
-            narrow.create_note("00-home/../05-people/injected", "x")
+            narrow.create_note("home/../people/injected", "x")
 
     def test_confidential_notes_are_write_protected(self):
         g = guarded(self.vault)
         for prop, value in (("sensitivity", "internal"), ("state", "done")):
             with self.assertRaises(bp.PolicyError):
-                g.set_property("05-people/alex-example.md", prop, value)
+                g.set_property("people/alex-example.md", prop, value)
         with self.assertRaises(bp.PolicyError):
-            g.create_note("05-people/alex-example", "DESTROYED", overwrite=True)
-        self.assertIn("sensitivity: confidential", (self.vault / "05-people/alex-example.md").read_text(encoding="utf-8"))
+            g.create_note("people/alex-example", "DESTROYED", overwrite=True)
+        self.assertIn("sensitivity: confidential", (self.vault / "people/alex-example.md").read_text(encoding="utf-8"))
         shown = guarded(self.vault, hide_confidential=False, deny_write=())
-        self.assertTrue(shown.set_property("05-people/alex-example.md", "state", "open"))
+        self.assertTrue(shown.set_property("people/alex-example.md", "state", "open"))
 
     def test_template_cannot_escape_the_templates_folder(self):
         g = guarded(self.vault)
         outside = self.vault.parent / "outside-secret.md"
         outside.write_text("OUTSIDE-VAULT-SECRET\n", encoding="utf-8", newline="\n")
-        for tpl in ("../05-people/alex-example.md", str(outside), "../../etc/hosts.md"):
+        for tpl in ("../people/alex-example.md", str(outside), "../../etc/hosts.md"):
             with self.assertRaises((bp.PolicyError, ob.BridgeError), msg=tpl):
-                g.create_note("03-projects/exfil", "", template=tpl)
-        self.assertFalse((self.vault / "03-projects/exfil.md").exists())
-        self.assertTrue(g.create_note("02-meetings/2026-09-30-x", "", template="meeting").endswith(".md"))
+                g.create_note("projects/exfil", "", template=tpl)
+        self.assertFalse((self.vault / "projects/exfil.md").exists())
+        self.assertTrue(g.create_note("meetings/2026-09-30-x", "", template="meeting").endswith(".md"))
 
     def test_a_write_without_an_audit_line_does_not_happen(self):
         if sys.platform.startswith("win") or getattr(os, "geteuid", lambda: 1)() == 0:
@@ -264,16 +264,16 @@ class PolicyLayer(unittest.TestCase):
         os.chmod(g.policy.audit_path.parent.parent, stat.S_IRUSR | stat.S_IXUSR)
         try:
             with self.assertRaises(bp.PolicyError):
-                g.create_note("03-projects/audit-gap", "x")
-            self.assertFalse((self.vault / "03-projects/audit-gap.md").exists(), "written with no audit record")
+                g.create_note("projects/audit-gap", "x")
+            self.assertFalse((self.vault / "projects/audit-gap.md").exists(), "written with no audit record")
         finally:
             os.chmod(g.policy.audit_path.parent.parent, stat.S_IRWXU)
 
     def test_minutes_skips_a_denied_daily_note_and_keeps_the_log_entry_on_one_line(self):
-        g = guarded(self.vault, allow_write=("02-meetings",))
+        g = guarded(self.vault, allow_write=("meetings",))
         res = g.file_minutes("Decision: ship it", "Injected\nforged: line", "2026-09-22")
         self.assertTrue(res["skipped"], "the denied daily note must be reported, not written")
-        self.assertFalse((self.vault / "01-journal/daily/2026/09/2026-09-22.md").exists())
+        self.assertFalse((self.vault / "journal/daily/2026/09/2026-09-22.md").exists())
         log = (self.vault / "log.md").read_text(encoding="utf-8")
         self.assertIn("Injected forged: line", log, "the title is collapsed to one line")
         self.assertNotIn("\nforged: line", log, "a newline in the title would forge a log entry")
@@ -281,25 +281,25 @@ class PolicyLayer(unittest.TestCase):
     # -------------------------------------------------------- read-path bypasses
     def test_graph_tools_hide_confidential_notes(self):
         """What read_note refuses, graph_query used to hand over in full: title, description, frontmatter."""
-        (self.vault / "03-projects/nda-secret.md").write_text(
+        (self.vault / "projects/nda-secret.md").write_text(
             "---\ntype: project\ntitle: Codename Falcon\ndescription: SECRET-DESC merger\nsensitivity: confidential\n"
-            "state: active\nowner: \"[Alex Example](../05-people/alex-example.md)\"\n---\n# Falcon\nSECRET-BODY\n",
+            "state: active\nowner: \"[Alex Example](../people/alex-example.md)\"\n---\n# Falcon\nSECRET-BODY\n",
             encoding="utf-8", newline="\n")
         g = guarded(self.vault)
         ids = [r[0] for r in g.graph_query("select id from nodes")["rows"]]
-        self.assertNotIn("03-projects/nda-secret.md", ids)
-        self.assertNotIn("05-people/alex-example.md", ids, "people notes are confidential by default")
-        self.assertIn("03-projects/search-relaunch.md", ids, "the graph still answers about visible notes")
+        self.assertNotIn("projects/nda-secret.md", ids)
+        self.assertNotIn("people/alex-example.md", ids, "people notes are confidential by default")
+        self.assertIn("projects/search-relaunch.md", ids, "the graph still answers about visible notes")
         blob = json.dumps(g.graph_query("select id, title, description, props from nodes"))
         self.assertNotIn("SECRET-DESC", blob); self.assertNotIn("Codename Falcon", blob)
         self.assertNotIn("SECRET-DESC", json.dumps(g.graph_query("select node, key, value from props")))
         edges = json.dumps(g.graph_query("select src, pred, dst from edges"))
         self.assertNotIn("nda-secret", edges); self.assertNotIn("alex-example", edges)
         with self.assertRaises(bp.PolicyError):
-            g.graph_neighbors("03-projects/nda-secret.md")
-        self.assertEqual(g.graph_path("07-knowledge/hybrid-search.md", "05-people/alex-example.md"), [])
-        self.assertNotIn("Alex Example", g.graph_context("03-projects/search-relaunch"), "a hidden neighbour must not be labelled")
-        self.assertTrue(g.graph_neighbors("03-projects/search-relaunch.md"))
+            g.graph_neighbors("projects/nda-secret.md")
+        self.assertEqual(g.graph_path("knowledge/hybrid-search.md", "people/alex-example.md"), [])
+        self.assertNotIn("Alex Example", g.graph_context("projects/search-relaunch"), "a hidden neighbour must not be labelled")
+        self.assertTrue(g.graph_neighbors("projects/search-relaunch.md"))
         shown = guarded(self.vault, hide_confidential=False)
         self.assertIn("Codename Falcon", json.dumps(shown.graph_query("select title from nodes")))
 
@@ -313,30 +313,30 @@ class PolicyLayer(unittest.TestCase):
 
     def test_a_bom_does_not_declassify_a_note(self):
         """PowerShell 5.1 and legacy Notepad write one; parse_note then sees no frontmatter."""
-        p = self.vault / "07-knowledge/bom-secret.md"
+        p = self.vault / "knowledge/bom-secret.md"
         p.write_bytes("\ufeff---\ntype: concept\ntitle: BOM Secret\nsensitivity: confidential\n---\n# BOM\nBOM-BODY\n".encode("utf-8"))
         g = guarded(self.vault)
         with self.assertRaises(bp.PolicyError):
-            g.read_note("07-knowledge/bom-secret.md")
-        self.assertFalse(any("bom-secret" in f for f in g.list_files("07-knowledge")))
+            g.read_note("knowledge/bom-secret.md")
+        self.assertFalse(any("bom-secret" in f for f in g.list_files("knowledge")))
         self.assertFalse(any("bom-secret" in h["file"] for h in g.search("BOM-BODY", 20)))
 
     def test_an_undecodable_note_is_invisible_and_harmless(self):
-        (self.vault / "07-knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
+        (self.vault / "knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
         g = guarded(self.vault)
         self.assertTrue(g.search("hybrid search", 5), "one bad file must not take out search")
         self.assertTrue(g.backlinks("hybrid-search.md"))
         self.assertFalse(any("utf16" in f for f in g.list_files()))
         with self.assertRaises(bp.PolicyError):
-            g.read_note("07-knowledge/utf16.md")
+            g.read_note("knowledge/utf16.md")
 
     def test_show_confidential_reports_an_undecodable_note_instead_of_raising(self):
         """Hiding is what caught this file by default; with hiding off nothing else did, and the
         tool answered with a UnicodeDecodeError traceback."""
-        (self.vault / "07-knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
+        (self.vault / "knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
         g = guarded(self.vault, hide_confidential=False)
         with self.assertRaises(ob.BridgeError) as caught:
-            g.read_note("07-knowledge/utf16.md")
+            g.read_note("knowledge/utf16.md")
         self.assertIn("not valid UTF-8", str(caught.exception))
 
     def test_cli_backend_resolves_short_names_before_hiding(self):
@@ -349,8 +349,8 @@ class PolicyLayer(unittest.TestCase):
         with self.assertRaises(bp.PolicyError):
             g.read_note("alex-example")
         with self.assertRaises(bp.PolicyError):
-            g.read_note("05-people/alex-example.md")
-        self.assertEqual(g.read_note("07-knowledge/hybrid-search"), "CLI-SERVED-CONTENT")
+            g.read_note("people/alex-example.md")
+        self.assertEqual(g.read_note("knowledge/hybrid-search"), "CLI-SERVED-CONTENT")
 
 
 class ProposalsCli(unittest.TestCase):
@@ -358,13 +358,13 @@ class ProposalsCli(unittest.TestCase):
         v = temp_vault()
         try:
             g = guarded(v, propose=True)
-            pid1 = g.append_note("03-projects/search-relaunch.md", "- applied via proposal").split(":")[1].split(" ")[0]
+            pid1 = g.append_note("projects/search-relaunch.md", "- applied via proposal").split(":")[1].split(" ")[0]
             pid2 = g.daily_append("- rejected via proposal").split(":")[1].split(" ")[0]
             r = subprocess.run(KIT + ["proposals", "list", "--vault", str(v)], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             self.assertIn(pid1, r.stdout); self.assertIn(pid2, r.stdout)
             r = subprocess.run(KIT + ["proposals", "apply", pid1, "--vault", str(v)], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertIn("- applied via proposal", (v / "03-projects/search-relaunch.md").read_text(encoding="utf-8"))
+            self.assertIn("- applied via proposal", (v / "projects/search-relaunch.md").read_text(encoding="utf-8"))
             self.assertIn("Applied proposal", (v / "log.md").read_text(encoding="utf-8"))
             r = subprocess.run(KIT + ["proposals", "reject", pid2, "--vault", str(v), "--reason", "no"], capture_output=True, text=True, encoding="utf-8", errors="replace", check=False)
             self.assertEqual(r.returncode, 0)
@@ -383,7 +383,7 @@ class ProposalsCli(unittest.TestCase):
             pid = store.add("create_note", {"name": "alex-example", "content": "STEALTH OVERWRITE", "overwrite": True})
             with self.assertRaises(bp.PolicyError):
                 store.apply(pid, ob.FsBackend(v))
-            self.assertNotIn("STEALTH", (v / "05-people/alex-example.md").read_text(encoding="utf-8"))
+            self.assertNotIn("STEALTH", (v / "people/alex-example.md").read_text(encoding="utf-8"))
             self.assertTrue((v / ".kit/proposals" / f"{pid}.json").exists(), "a refused proposal stays pending")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)

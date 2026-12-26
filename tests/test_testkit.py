@@ -19,19 +19,19 @@ class OneRedactorNotTwo(unittest.TestCase):
 
     def test_the_kit_redactor_is_what_runs(self):
         """One implementation means one place to attack — and one place to fix."""
-        probe = "/Users/someone/Notes/vault/05-people/alex.md"
+        probe = "/Users/someone/Notes/vault/people/alex.md"
         self.assertEqual(tk.redact(probe), kitredact.scrub(probe))
 
     def test_a_path_deeper_than_the_home_directory(self):
-        out = tk.redact("/Users/someone/Notes/vault/05-people/alex.md")
+        out = tk.redact("/Users/someone/Notes/vault/people/alex.md")
         self.assertNotIn("Notes", out)
-        self.assertNotIn("05-people", out)
+        self.assertNotIn("people", out)
 
     def test_a_vault_outside_users_and_home(self):
         """The old rule matched only /Users or /home, so this was passed through untouched."""
-        out = tk.redact("/data/work/acme-vault/05-people/alex.md")
+        out = tk.redact("/data/work/acme-vault/people/alex.md")
         self.assertNotIn("acme-vault", out)
-        self.assertNotIn("05-people", out)
+        self.assertNotIn("people", out)
 
     def test_a_windows_account_with_a_space(self):
         """The old rule stopped at the first space, leaving half the account name behind."""

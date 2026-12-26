@@ -1,6 +1,6 @@
 """The vault's ontology file is checked as a file, not only applied (#99, #121).
 
-`99-system/ontology.yml` is plain YAML a person edits. A class block pasted under `edges:` used
+`system/ontology.yml` is plain YAML a person edits. A class block pasted under `edges:` used
 to declare nothing and say nothing; a file that did not parse took `validate`, `graph` and the
 bridge down with a traceback. Each test edits a copy of the template's ontology and asserts what
 a user sees: a finding that names the file and the section, and no traceback.
@@ -14,7 +14,7 @@ import kitgraph
 from tests.helpers import ROOT, temp_vault
 
 KIT = [sys.executable, str(ROOT / "kit.py")]
-REL = "99-system/ontology.yml"
+REL = "system/ontology.yml"
 
 
 def validate(vault, *flags):
@@ -49,7 +49,7 @@ class StructureIsChecked(OntologyFileCase):
     def test_a_class_block_under_edges_is_named(self):
         """The #99 file: a class pasted between `edges:` and the next section."""
         self.insert_after("edges:\n", "  widget:\n    extends: note\n    props:\n      colour: text\n")
-        (self.vault / "07-knowledge" / "w.md").write_text(
+        (self.vault / "knowledge" / "w.md").write_text(
             "---\ntype: widget\ntitle: W\ndescription: d\n---\nbody\n", encoding="utf-8")
 
         r = validate(self.vault, "--strict")
@@ -183,7 +183,7 @@ class AliasesOntoSensitivityAreRefused(OntologyFileCase):
     NOTE = "---\ntype: concept\ntitle: Hidden probe\ndescription: d\nsensitivity: hidden\n---\nbody\n"
 
     def assert_refused(self, needle: str) -> None:
-        (self.vault / "07-knowledge" / "hidden-probe.md").write_text(self.NOTE, encoding="utf-8")
+        (self.vault / "knowledge" / "hidden-probe.md").write_text(self.NOTE, encoding="utf-8")
         found = [p for p in self.problems() if needle in p]
         self.assertEqual(len(found), 1, self.problems())
         self.assertIn("refused", found[0])
@@ -215,7 +215,7 @@ class AliasesOntoSensitivityAreRefused(OntologyFileCase):
     def test_the_readers_judge_the_raw_line_only(self):
         """The shared predicate is unchanged: no ontology, no alias, the raw value."""
         self.insert_after("value_aliases:\n", "  sensitivity: { hidden: confidential }\n")
-        path = self.vault / "07-knowledge" / "hidden-probe.md"
+        path = self.vault / "knowledge" / "hidden-probe.md"
         path.write_text(self.NOTE, encoding="utf-8")
         note = kitgraph.kitlib.parse_note(path, self.vault)
         self.assertFalse(kitgraph.kitlib.note_confidential(note))
@@ -270,9 +270,9 @@ class TheGraphIgnoresAliasesOntoSensitivity(OntologyFileCase):
                ("property_aliases:\n", "  classification: sensitivity\n", "`property_aliases.classification`"),
                ("property_aliases:\n", "  Sensitivity: sensitivity\n", "`property_aliases.Sensitivity`"))
     PROBES = {
-        "07-knowledge/value-probe.md": "sensitivity: hidden\n",
-        "07-knowledge/classification-probe.md": "classification: confidential\n",
-        "07-knowledge/case-probe.md": "Sensitivity: confidential\n",
+        "knowledge/value-probe.md": "sensitivity: hidden\n",
+        "knowledge/classification-probe.md": "classification: confidential\n",
+        "knowledge/case-probe.md": "Sensitivity: confidential\n",
     }
 
     def setUp(self):
@@ -298,9 +298,9 @@ class TheGraphIgnoresAliasesOntoSensitivity(OntologyFileCase):
 
     def test_the_graph_keeps_the_raw_value_and_serves_what_kitlib_serves(self):
         g = kitgraph.build_graph(self.vault)
-        self.assertEqual(g.nodes["07-knowledge/value-probe.md"].props.get("sensitivity"), "hidden")
-        self.assertNotIn("sensitivity", g.nodes["07-knowledge/classification-probe.md"].props)
-        self.assertNotIn("sensitivity", g.nodes["07-knowledge/case-probe.md"].props)
+        self.assertEqual(g.nodes["knowledge/value-probe.md"].props.get("sensitivity"), "hidden")
+        self.assertNotIn("sensitivity", g.nodes["knowledge/classification-probe.md"].props)
+        self.assertNotIn("sensitivity", g.nodes["knowledge/case-probe.md"].props)
         served = kitgraph.redact_vault(g, self.vault).nodes
         for rel in self.PROBES:
             with self.subTest(rel):
@@ -320,12 +320,12 @@ class TheGraphIgnoresAliasesOntoSensitivity(OntologyFileCase):
     def test_every_node_gets_the_answer_kitlib_gives(self):
         """Parity over the whole vault, with each way a note can be confidential or not."""
         config = self.vault / kitgraph.kitlib.CONFIG_REL
-        config.write_text('confidentiality:\n  confidential_folders: ["05-people"]\n', encoding="utf-8")
-        self.note("07-knowledge/marked.md", "---\ntype: concept\ntitle: M\ndescription: d\nsensitivity: confidential\n---\n")
-        self.note("07-knowledge/marked-odd.md",
+        config.write_text('confidentiality:\n  confidential_folders: ["people"]\n', encoding="utf-8")
+        self.note("knowledge/marked.md", "---\ntype: concept\ntitle: M\ndescription: d\nsensitivity: confidential\n---\n")
+        self.note("knowledge/marked-odd.md",
                   "---\ntype: concept\ntitle: O\ndescription: d\nsensitivity: ' Confidential '\n---\n")
-        self.note("07-knowledge/broken.md", "---\ntype: [concept\ntitle: B\n---\n")
-        self.note("05-people/floored.md", "---\ntype: person\ntitle: F\ndescription: d\nsensitivity: internal\n---\n")
+        self.note("knowledge/broken.md", "---\ntype: [concept\ntitle: B\n---\n")
+        self.note("people/floored.md", "---\ntype: person\ntitle: F\ndescription: d\nsensitivity: internal\n---\n")
         g = kitgraph.build_graph(self.vault)
         served = kitgraph.redact_vault(g, self.vault).nodes
         notes = {nid: n for nid, n in g.nodes.items() if n.kind == "note"}
@@ -338,8 +338,8 @@ class TheGraphIgnoresAliasesOntoSensitivity(OntologyFileCase):
                                  by_kitlib)
                 decisions[nid] = by_kitlib
         self.assertTrue({True, False} <= set(decisions.values()), "the fixture must hold both outcomes")
-        for rel in ("07-knowledge/marked.md", "07-knowledge/marked-odd.md", "05-people/floored.md",
-                    "07-knowledge/broken.md"):
+        for rel in ("knowledge/marked.md", "knowledge/marked-odd.md", "people/floored.md",
+                    "knowledge/broken.md"):
             self.assertTrue(decisions.get(rel), rel)
 
 
@@ -352,7 +352,7 @@ class TheGraphIgnoresAnAliasRenamingSensitivityAway(OntologyFileCase):
         super().setUp()
         self.insert_after("property_aliases:\n", "  sensitivity: classification\n")
         for name, value in (("marked", "confidential"), ("open", "internal")):
-            (self.vault / "07-knowledge" / f"{name}-probe.md").write_text(
+            (self.vault / "knowledge" / f"{name}-probe.md").write_text(
                 f"---\ntype: concept\ntitle: {name}\ndescription: d\nsensitivity: {value}\n---\nbody\n",
                 encoding="utf-8")
 
@@ -361,9 +361,9 @@ class TheGraphIgnoresAnAliasRenamingSensitivityAway(OntologyFileCase):
 
     def test_the_graph_keeps_the_raw_value_and_agrees_with_kitlib(self):
         g = kitgraph.build_graph(self.vault)
-        self.assertEqual(g.nodes["07-knowledge/marked-probe.md"].props.get("sensitivity"), "confidential")
-        self.assertEqual(g.nodes["07-knowledge/open-probe.md"].props.get("sensitivity"), "internal")
-        self.assertNotIn("classification", g.nodes["07-knowledge/marked-probe.md"].props)
+        self.assertEqual(g.nodes["knowledge/marked-probe.md"].props.get("sensitivity"), "confidential")
+        self.assertEqual(g.nodes["knowledge/open-probe.md"].props.get("sensitivity"), "internal")
+        self.assertNotIn("classification", g.nodes["knowledge/marked-probe.md"].props)
         served = kitgraph.redact_vault(g, self.vault).nodes
         decisions = {}
         for nid, n in g.nodes.items():
@@ -373,8 +373,8 @@ class TheGraphIgnoresAnAliasRenamingSensitivityAway(OntologyFileCase):
                 by_kitlib = kitgraph.kitlib.is_confidential(self.vault, n.path)
                 self.assertEqual(nid not in served, by_kitlib)
                 decisions[nid] = by_kitlib
-        self.assertTrue(decisions["07-knowledge/marked-probe.md"])
-        self.assertFalse(decisions["07-knowledge/open-probe.md"])
+        self.assertTrue(decisions["knowledge/marked-probe.md"])
+        self.assertFalse(decisions["knowledge/open-probe.md"])
 
     def test_plain_validate_fails_naming_it(self):
         r = validate(self.vault)

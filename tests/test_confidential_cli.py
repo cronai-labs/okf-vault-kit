@@ -33,14 +33,14 @@ KIT = [sys.executable, str(ROOT / "kit.py")]
 # A confidential note whose every field is a marker no other sample note carries, so a marker in
 # the output can only have come from this note. Its `project` link gives the open project an
 # inverse `has_item` edge: the context pack of the open note would name it.
-FALCON_REL = "03-projects/nda-hidden.md"
+FALCON_REL = "projects/nda-hidden.md"
 FALCON = ("---\ntype: decision\ntitle: Codename Falcon\ndescription: HIDDEN-DESC merger talks\n"
           "sensitivity: confidential\nstate: open\ndate: 2026-09-20\n"
           "project: \"[Search relaunch](search-relaunch.md)\"\n---\n# Codename Falcon\n\nHIDDEN-BODY merger terms. The merger terms are agreed; merger talks go on.\n")
 FALCON_MARKERS = ("nda-hidden", "Codename Falcon", "HIDDEN-DESC", "HIDDEN-BODY")
 # The shipped sample's confidential notes; their description text appears in no other note's
 # graph node (the open notes name the person in their own fields, which is theirs to show).
-PEOPLE = ("05-people/alex-example.md", "05-people/sam-example.md")
+PEOPLE = ("people/alex-example.md", "people/sam-example.md")
 PEOPLE_DESC = ("prefers written context before meetings", "owns the embedding-model evaluation")
 QUESTION = "what are the merger terms"
 # names the open project too, so its context pack is in the prompt: the pack that used to label the confidential note
@@ -111,7 +111,7 @@ class LlmAskLeavesConfidentialNotesOut(unittest.TestCase):
             self.assertNotIn(marker, prompt, "a sample person's description reached the prompt")
         for rel in (FALCON_REL, *PEOPLE):
             self.assertFalse(labelled(prompt, rel), f"{rel} is cited or labelled in the prompt")
-        self.assertNotIn("Delegated authority", prompt, "the body of 05-people/alex-example.md reached the prompt")
+        self.assertNotIn("Delegated authority", prompt, "the body of people/alex-example.md reached the prompt")
 
     def test_a_confidential_hit_is_dropped_whole(self):
         hits = [kit.kitproviders.hit_rel(h["file"]) for h in kit._search_hits(self.vault, QUESTION, 5, None, "naive")]
@@ -184,7 +184,7 @@ class GraphCommandsRedactByDefault(unittest.TestCase):
         data = json.loads((kit_dir / "graph.json").read_text(encoding="utf-8"))
         ids = {n["id"] for n in data["nodes"]}
         self.assertFalse(ids & self.hidden)
-        self.assertIn("03-projects/search-relaunch.md", ids, "the graph still holds the open notes")
+        self.assertIn("projects/search-relaunch.md", ids, "the graph still holds the open notes")
         self.assertFalse(any(e["src"] in self.hidden or e["dst"] in self.hidden for e in data["edges"]))
         nt = (kit_dir / "graph.nt").read_text(encoding="utf-8")
         self.assertFalse(any(rel in line.split(" ", 1)[0] for line in nt.splitlines() for rel in self.hidden),
@@ -218,7 +218,7 @@ class GraphCommandsRedactByDefault(unittest.TestCase):
         self.assert_redacted(r.stdout, "pack search-relaunch")
         shown = self.graph("pack", "search-relaunch", "--show-confidential").stdout
         self.assertIn(f"Codename Falcon ({FALCON_REL})", shown)
-        self.assertIn("(05-people/alex-example.md) [person", shown)
+        self.assertIn("(people/alex-example.md) [person", shown)
         self.assertIn("No node matches", self.graph("pack", FALCON_REL).stdout)
 
     def test_neighbors_and_path_do_not_reach_a_confidential_note(self):
@@ -226,7 +226,7 @@ class GraphCommandsRedactByDefault(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assert_redacted(r.stdout, "neighbors")
         self.assertEqual(self.graph("neighbors", "alex-example").returncode, 1)
-        self.assertIn("05-people/alex-example.md", self.graph("neighbors", "alex-example", "--show-confidential").stdout)
+        self.assertIn("people/alex-example.md", self.graph("neighbors", "alex-example", "--show-confidential").stdout)
         self.assertEqual(self.graph("path", "hybrid-search", "alex-example").returncode, 1)
         self.assertEqual(self.graph("path", "hybrid-search", "alex-example", "--show-confidential").returncode, 0)
 
@@ -266,7 +266,7 @@ class OneRedactionForTheBridgeAndTheCli(unittest.TestCase):
         self.vault = falcon_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, True)
         # unparsable frontmatter: neither side can tell, so both must hide it
-        (self.vault / "03-projects/broken.md").write_text("---\ntype: project\ntitle: [unclosed\n---\nBROKEN-BODY\n",
+        (self.vault / "projects/broken.md").write_text("---\ntype: project\ntitle: [unclosed\n---\nBROKEN-BODY\n",
                                                           encoding="utf-8", newline="\n")
 
     def bridge(self, **kw) -> bp.Guarded:
@@ -277,7 +277,7 @@ class OneRedactionForTheBridgeAndTheCli(unittest.TestCase):
         bridge = set(self.bridge().graph().nodes)
         self.assertEqual(cli, bridge)
         everything = set(kitgraph.build_graph(self.vault).nodes)
-        self.assertEqual(everything - bridge, {FALCON_REL, *PEOPLE, "03-projects/broken.md"})
+        self.assertEqual(everything - bridge, {FALCON_REL, *PEOPLE, "projects/broken.md"})
         self.assertEqual(set(kit._graph(self.vault, show_confidential=True).nodes),
                          set(self.bridge(hide_confidential=False).graph().nodes))
 
@@ -303,30 +303,30 @@ class OneRedactionForTheBridgeAndTheCli(unittest.TestCase):
 # by a link in their frontmatter: a visible note's own props are exported as written, and a link
 # there would put the hidden path into the export for a reason the redaction does not own.
 CONF = "sensitivity: confidential\n"
-ADOPT = "06-decisions/2026-09-08-adopt-qmd-for-local-search.md"
+ADOPT = "decisions/2026-09-08-adopt-qmd-for-local-search.md"
 REFERRING = {
     # supersedes a visible decision: state_conflict on it, and its derived superseded_by
-    "06-decisions/zz-hidden-supersedes.md": "---\ntype: decision\ntitle: Hidden successor\n" + CONF
-    + "date: 2026-09-20\nstate: decided\narea: \"[Platform engineering](../04-areas/platform-engineering.md)\"\n"
+    "decisions/zz-hidden-supersedes.md": "---\ntype: decision\ntitle: Hidden successor\n" + CONF
+    + "date: 2026-09-20\nstate: decided\narea: \"[Platform engineering](../areas/platform-engineering.md)\"\n"
     + "supersedes: \"[Adopt qmd](2026-09-08-adopt-qmd-for-local-search.md)\"\n---\nbody\n",
     # the "did you mean" of an unresolved_ref
-    "03-projects/zephyr-hidden.md": "---\ntype: project\ntitle: Zephyr Hidden\nowner: me\n" + CONF + "---\nbody\n",
+    "projects/zephyr-hidden.md": "---\ntype: project\ntitle: Zephyr Hidden\nowner: me\n" + CONF + "---\nbody\n",
     # one of the candidates of an ambiguous_ref (the other one is visible)
-    "05-people/kim-hidden.md": "---\ntype: person\ntitle: Kim Doppel\n" + CONF + "---\nbody\n",
-    "05-people/kim-visible.md": "---\ntype: person\ntitle: Kim Doppel\nsensitivity: internal\n---\nbody\n",
+    "people/kim-hidden.md": "---\ntype: person\ntitle: Kim Doppel\n" + CONF + "---\nbody\n",
+    "people/kim-visible.md": "---\ntype: person\ntitle: Kim Doppel\nsensitivity: internal\n---\nbody\n",
     # the target of a range_violation
-    "06-decisions/quartz-hidden.md": "---\ntype: decision\ntitle: Quartz Plan\n" + CONF + "date: 2026-09-21\n---\nbody\n",
+    "decisions/quartz-hidden.md": "---\ntype: decision\ntitle: Quartz Plan\n" + CONF + "date: 2026-09-21\n---\nbody\n",
     # stale knowledge: at_risk on the note that links to it, project_at_risk on the project it serves
-    "07-knowledge/stale-hidden.md": "---\ntype: spec\ntitle: Withered spec\n" + CONF
-    + "stale_after: 2020-01-01T00:00:00Z\nproject: \"[Search relaunch](../03-projects/search-relaunch.md)\"\n---\nbody\n",
-    "06-decisions/zz-visible-refs.md": "---\ntype: decision\ntitle: Visible refs\nsensitivity: internal\ndate: 2026-09-22\n"
-    "area: \"[Platform engineering](../04-areas/platform-engineering.md)\"\n"
+    "knowledge/stale-hidden.md": "---\ntype: spec\ntitle: Withered spec\n" + CONF
+    + "stale_after: 2020-01-01T00:00:00Z\nproject: \"[Search relaunch](../projects/search-relaunch.md)\"\n---\nbody\n",
+    "decisions/zz-visible-refs.md": "---\ntype: decision\ntitle: Visible refs\nsensitivity: internal\ndate: 2026-09-22\n"
+    "area: \"[Platform engineering](../areas/platform-engineering.md)\"\n"
     "project: Zephyr Secrt\nowner: Kim Doppel\npeople: [\"Quartz Plan\"]\n---\nbody\n",
-    "07-knowledge/visible-relies.md": "---\ntype: concept\ntitle: Relies on the withered spec\nsensitivity: internal\n---\n"
+    "knowledge/visible-relies.md": "---\ntype: concept\ntitle: Relies on the withered spec\nsensitivity: internal\n---\n"
     "See [the old spec](stale-hidden.md).\n",
 }
-HIDDEN_REFERRED = ("06-decisions/zz-hidden-supersedes.md", "03-projects/zephyr-hidden.md", "05-people/kim-hidden.md",
-                   "06-decisions/quartz-hidden.md", "07-knowledge/stale-hidden.md")
+HIDDEN_REFERRED = ("decisions/zz-hidden-supersedes.md", "projects/zephyr-hidden.md", "people/kim-hidden.md",
+                   "decisions/quartz-hidden.md", "knowledge/stale-hidden.md")
 INTERPOLATING = ("state_conflict", "unresolved_ref", "ambiguous_ref", "range_violation", "at_risk", "project_at_risk")
 
 
@@ -357,7 +357,7 @@ class RedactionLeavesNoHiddenIdInVisibleNodes(unittest.TestCase):
             named = [f for f in self.full.findings if f.code == code and f.node not in HIDDEN_REFERRED
                      and names_hidden(f.message + f.suggestion)]
             self.assertTrue(named, f"no visible {code} finding names a hidden note in the full graph")
-        self.assertEqual(self.full.nodes[ADOPT].derived.get("superseded_by"), "06-decisions/zz-hidden-supersedes.md")
+        self.assertEqual(self.full.nodes[ADOPT].derived.get("superseded_by"), "decisions/zz-hidden-supersedes.md")
         self.assertFalse(set(HIDDEN_REFERRED) & set(self.red.nodes), "the fixture's notes must all be hidden")
 
     def test_no_export_names_a_hidden_id(self):
@@ -381,7 +381,7 @@ class RedactionLeavesNoHiddenIdInVisibleNodes(unittest.TestCase):
 
     def test_the_bridge_names_no_hidden_id(self):
         g = bp.Guarded(ob.FsBackend(self.vault), bp.Policy(audit_path=None), self.vault)
-        for nid in (ADOPT, "03-projects/search-relaunch.md", "06-decisions/zz-visible-refs.md", "07-knowledge/visible-relies.md"):
+        for nid in (ADOPT, "projects/search-relaunch.md", "decisions/zz-visible-refs.md", "knowledge/visible-relies.md"):
             self.assertEqual(names_hidden(g.graph_context(nid, 2)), [], f"graph_context {nid}")
         for table in ("nodes", "edges", "props", "derived", "findings"):
             rows = g.graph_query(f"select * from {table}", 100000)["rows"]
@@ -401,7 +401,7 @@ class RedactionLeavesNoHiddenIdInVisibleNodes(unittest.TestCase):
     def test_redaction_copies_and_keeps_what_names_no_hidden_note(self):
         # llm ask reads mentions() from the full graph and the bridge caches it: redaction must not change it
         red = kitgraph.redact_vault(self.full, self.vault)
-        self.assertEqual(self.full.nodes[ADOPT].derived.get("superseded_by"), "06-decisions/zz-hidden-supersedes.md")
+        self.assertEqual(self.full.nodes[ADOPT].derived.get("superseded_by"), "decisions/zz-hidden-supersedes.md")
         self.assertIsNot(red.nodes[ADOPT], self.full.nodes[ADOPT])
         self.assertNotIn("superseded_by", red.nodes[ADOPT].derived)
         self.assertIn("trust_tier", red.nodes[ADOPT].derived, "only a value naming a hidden note goes")
@@ -419,13 +419,13 @@ class SourcesAndActorsOfHiddenNotesGo(unittest.TestCase):
     def setUp(self):
         self.vault = temp_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, True)
-        people = self.vault / "05-people" / "alex-example.md"
+        people = self.vault / "people" / "alex-example.md"
         text = people.read_text(encoding="utf-8")
         people.write_text(text.replace("sensitivity: confidential",
                                        "sensitivity: confidential\nsources: [{ id: acq, resource: \"https://deals.example/falcon-term-sheet\", "
                                        "title: \"Falcon term sheet\" }]", 1).replace("generated: { by: human:me,", "generated: { by: \"agent:falcon-dealbot\",", 1),
                           encoding="utf-8")
-        visible = self.vault / "03-projects" / "search-relaunch.md"
+        visible = self.vault / "projects" / "search-relaunch.md"
         vtext = visible.read_text(encoding="utf-8")
         visible.write_text(vtext.replace("---\n", "---\nsources: [{ id: shared, resource: \"https://shared.example/spec\", title: \"Shared spec\" }]\n", 1),
                            encoding="utf-8")
@@ -470,7 +470,7 @@ class GraphQueryFollowsTheNotes(unittest.TestCase):
             con.close()
 
     def test_a_note_marked_confidential_after_the_build_is_not_answered(self):
-        rel = "03-projects/search-relaunch.md"
+        rel = "projects/search-relaunch.md"
         self.assertEqual(run("graph", "build", "--vault", str(self.vault)).returncode, 0)
         self.assertIn(rel, self.query_ids())
         p = self.vault / rel
@@ -511,7 +511,7 @@ class TodosLeaveConfidentialTasksOut(unittest.TestCase):
         self.addCleanup(shutil.rmtree, self.vault.parent, True)
         with (self.vault / FALCON_REL).open("a", encoding="utf-8", newline="\n") as fh:
             fh.write("\n" + self.HIDDEN_TASK + self.SHARED_OPEN)
-        with (self.vault / "03-projects/search-relaunch.md").open("a", encoding="utf-8", newline="\n") as fh:
+        with (self.vault / "projects/search-relaunch.md").open("a", encoding="utf-8", newline="\n") as fh:
             fh.write("\n" + self.SHARED_DONE)
 
     def todos(self, *args):
@@ -572,11 +572,11 @@ class LlmAskKeepsNSources(unittest.TestCase):
 
     def test_n_visible_sources_when_a_confidential_note_ranks_first(self):
         # a word many open notes carry, and a confidential note that says little else
-        (self.vault / "03-projects/search-heavy.md").write_text(
+        (self.vault / "projects/search-heavy.md").write_text(
             "---\ntype: project\ntitle: Search search search\nsensitivity: confidential\n---\n" + "search " * 40 + "\n",
             encoding="utf-8", newline="\n")
         ranked = [kit.kitproviders.hit_rel(h["file"]) for h in kit._search_hits(self.vault, "search", 20, None, "naive")]
-        self.assertEqual(ranked[0], "03-projects/search-heavy.md", "the test needs the confidential note to rank first")
+        self.assertEqual(ranked[0], "projects/search-heavy.md", "the test needs the confidential note to rank first")
         self.assertGreater(len(ranked), 3, "and enough open notes behind it")
         for n in ("1", "3"):
             r = run("llm", "ask", "search", "--vault", str(self.vault), "--base-url", self.base,
@@ -592,7 +592,7 @@ class MinutesPassesTheConfidentialChoice(unittest.TestCase):
 
         def record(*args, **kw):
             seen.append(kw)
-            return types.SimpleNamespace(path="02-meetings/x.md", people=[], names=[], project=None, unresolved=[],
+            return types.SimpleNamespace(path="meetings/x.md", people=[], names=[], project=None, unresolved=[],
                                          confidential_links=[], outcomes=[], decisions=[], actions=[], skipped=[])
 
         tmp = Path(tempfile.mkdtemp(prefix="okf-minutes-"))
@@ -629,7 +629,7 @@ class MinutesPassesTheConfidentialChoice(unittest.TestCase):
         self.assertIn("would be marked confidential", run("--title", "Dry", "--dry-run"))
         kept = run("--title", "Kept", "--keep-open")
         self.assertNotIn("marked confidential", kept)
-        fm = kit.kitlib.parse_note(v / "02-meetings/2026-09-14-kept.md", v).frontmatter
+        fm = kit.kitlib.parse_note(v / "meetings/2026-09-14-kept.md", v).frontmatter
         # the recap's confidential names are not listed in plain mode; the recap keeps them in the body
         self.assertEqual((fm["people"], fm.get("attendees"), fm["sensitivity"]), ([], None, "internal"))
 

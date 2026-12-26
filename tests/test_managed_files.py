@@ -28,6 +28,11 @@ RELEASES = ("v0.1.0", "v0.1.1", "v0.1.2", "v0.2.0", "v0.3.0", "v0.4.0")
 TPL, SYS = "90-templates/meeting.md", "99-system/conventions.md"
 
 
+def plain(rel: str) -> str:
+    """A file of a numbered vault, as the template calls it."""
+    return re.sub(r"^\d\d-", "", rel)
+
+
 def git(*args: str) -> subprocess.CompletedProcess:
     return subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args], cwd=ROOT, capture_output=True, check=False)
 
@@ -49,9 +54,9 @@ class _Own(_Vault):
         self.addCleanup(p.stop)
 
     def ship(self, rel: str, extra: str = "\nNew in the kit.\n") -> bytes:
-        p = self.kit / rel
+        p = self.kit / plain(rel)
         p.write_bytes((p.read_bytes() if p.exists() else b"---\ntype: template\ntitle: N\ndescription: D.\n---\n") + extra.encode())
-        return p.read_bytes()
+        return kitupgrade.shipped(plain(rel), kitlib.ROLES)[1]
 
     def edit(self, rel: str, extra: str = "\nMine.\n") -> bytes:
         p = self.v / rel
@@ -135,7 +140,7 @@ class ThreeWays(_Own):
         for handle in ("human:ada", "human:jörg+x@example.org"):
             now = f"by: {handle}".encode()
             for rel in kitupgrade.own_files(VAULT):
-                p = self.v / rel
+                p = self.v / kitupgrade.in_names(rel, kitlib.ROLES)
                 p.write_bytes(p.read_bytes().replace(b"\r\n", b"\n").replace(was, now).replace(b"\n", b"\r\n"))
             self.assertIn("nothing to do", self.upgrade("--apply")[1], handle)
             new = self.ship(SYS)
@@ -146,7 +151,7 @@ class ThreeWays(_Own):
     def test_a_vault_with_its_own_folder_names_is_updated_in_them(self):
         (self.v / "90-templates").rename(self.v / "forms")
         write(self.v, kitlib.CONFIG_REL, "layout:\n  templates: forms\n")
-        new = self.ship(TPL, "\nSee [t](../90-templates/daily.md) in `90-templates/`.\n")
+        new = self.ship(TPL, "\nSee [t](../templates/daily.md) in `templates/`.\n")
         code, _, err = self.upgrade("--apply")
         self.assertEqual(code, 0, err)
         self.assertFalse((self.v / TPL).exists())
@@ -291,8 +296,8 @@ class EveryRelease(_Vault):
                 code, out, err = self.upgrade("--apply")
                 self.assertEqual(code, 0, out + err)
                 self.assertEqual([p.name for p in self.v.rglob("*.kit-new")], [], "nobody edited anything")
-                for rel in kitupgrade.own_files():
-                    want = (VAULT / rel).read_bytes().replace(b"\r\n", b"\n").replace(b"by: human:me", b"by: human:ada")
+                for rel, want in (kitupgrade.shipped(rel, kitlib.ROLES) for rel in kitupgrade.own_files()):
+                    want = want.replace(b"\r\n", b"\n").replace(b"by: human:me", b"by: human:ada")
                     self.assertEqual((self.v / rel).read_bytes(), want, rel)
                 self.assertEqual(main("doctor", "--check", "--vault", str(self.v))[0], 0)
                 self.assertIn("nothing to do", self.upgrade("--apply")[1])
@@ -309,7 +314,7 @@ class EveryRelease(_Vault):
         self.assertEqual([p.name for p in self.v.rglob("*.kit-new")], [Path(SYS).name + ".kit-new"])
 
     def test_the_table_of_released_versions_is_what_the_tags_hold(self):
-        own = set(kitupgrade.own_files())
+        own = {kitupgrade.in_names(rel, kitlib.ROLES) for rel in kitupgrade.own_files()}
         want: dict[str, list[str]] = {}
         for n, tag in enumerate(RELEASES):
             for rel in sorted(own):
@@ -325,7 +330,7 @@ class NothingChangesUnseen(unittest.TestCase):
     """What an older kit would misread, or an upgrade would miss, has to be decided by whoever changes it."""
 
     # Yours from the first day: a start for your notes, examples, and settings Obsidian rewrites itself.
-    USERS = re.compile(r"\.obsidian/|00-home/[^/]+\.md$|0[1-8]-|09-archive/|Inbox\.md$|index\.md$|log\.md$")
+    USERS = re.compile(r"\.obsidian/|home/[^/]+\.md$|(?:journal|meetings|projects|areas|people|decisions|knowledge|resources|archive)/|Inbox\.md$|index\.md$|log\.md$")
 
     def test_every_file_of_the_template_is_the_kits_or_the_users(self):
         own = set(kitupgrade.own_files(VAULT))

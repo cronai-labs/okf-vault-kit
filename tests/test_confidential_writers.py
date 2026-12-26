@@ -44,7 +44,7 @@ title: Kestrel go decision
 description: Whether to proceed with Kestrel.
 date: 2026-09-20
 state: open
-project: "[Search relaunch](../03-projects/search-relaunch.md)"
+project: "[Search relaunch](../projects/search-relaunch.md)"
 sensitivity: confidential
 ---
 # Kestrel go decision
@@ -93,7 +93,7 @@ class Index(_TempVault):
     def test_confidential_people_are_left_out_and_counted(self):
         index = kitlib.build_index(self.v)
         _assert_none_of(self, index, *ALEX[:3], *SAM[:3])
-        self.assertIn("05-people/team-platform-engineering.md", index, "an internal note in the same folder stays listed")
+        self.assertIn("people/team-platform-engineering.md", index, "an internal note in the same folder stays listed")
         m = self.COUNT.search(index)
         self.assertIsNotNone(m, index[:600])
         self.assertEqual(int(m.group(1)), self._expected_hidden())
@@ -113,8 +113,8 @@ class Index(_TempVault):
 
     def test_unparsable_frontmatter_fails_closed(self):
         before = int(self.COUNT.search(kitlib.build_index(self.v)).group(1))
-        self.write("05-people/brokenfront.md", BROKEN)
-        self.assertIsNotNone(kitlib.parse_note(self.v / "05-people/brokenfront.md", self.v).fm_error, "the fixture must be a YAML error")
+        self.write("people/brokenfront.md", BROKEN)
+        self.assertIsNotNone(kitlib.parse_note(self.v / "people/brokenfront.md", self.v).fm_error, "the fixture must be a YAML error")
         index = kitlib.build_index(self.v)
         _assert_none_of(self, index, "brokenfront")
         self.assertEqual(int(self.COUNT.search(index).group(1)), before + 1)
@@ -122,7 +122,7 @@ class Index(_TempVault):
     def test_an_undecodable_file_is_counted(self):
         """The count says the index is incomplete; a file it skipped without counting made it lie."""
         before = int(self.COUNT.search(kitlib.build_index(self.v)).group(1))
-        (self.v / "07-knowledge/utf16-note.md").write_bytes("---\ntitle: Widechar\n---\n# Widechar\n".encode("utf-16"))
+        (self.v / "knowledge/utf16-note.md").write_bytes("---\ntitle: Widechar\n---\n# Widechar\n".encode("utf-16"))
         index = kitlib.build_index(self.v)
         _assert_none_of(self, index, "widechar", "utf16-note")
         self.assertEqual(int(self.COUNT.search(index).group(1)), before + 1)
@@ -130,26 +130,26 @@ class Index(_TempVault):
     def test_an_unreadable_file_is_counted(self):
         _skip_unless_modes_bite(self)
         before = int(self.COUNT.search(kitlib.build_index(self.v)).group(1))
-        _lock(self, self.v / "07-knowledge/hybrid-search.md", 0o644)
+        _lock(self, self.v / "knowledge/hybrid-search.md", 0o644)
         index = kitlib.build_index(self.v)
-        self.assertNotIn("07-knowledge/hybrid-search.md", index)
+        self.assertNotIn("knowledge/hybrid-search.md", index)
         self.assertEqual(int(self.COUNT.search(index).group(1)), before + 1)
 
     def test_a_template_marked_confidential_stays_out(self):
         """The bridge hides a confidential template like any note; the index must not list it either."""
-        tpl = self.v / "90-templates/meeting.md"
-        self.assertIn("90-templates/meeting.md", kitlib.build_index(self.v), "templates are listed as such")
+        tpl = self.v / "templates/meeting.md"
+        self.assertIn("templates/meeting.md", kitlib.build_index(self.v), "templates are listed as such")
         tpl.write_text(tpl.read_text(encoding="utf-8").replace("sensitivity: internal", "sensitivity: confidential"),
                        encoding="utf-8", newline="\n")
-        self.assertNotIn("90-templates/meeting.md", kitlib.build_index(self.v))
+        self.assertNotIn("templates/meeting.md", kitlib.build_index(self.v))
 
 
 class Hubs(_TempVault):
     def setUp(self):
         super().setUp()
-        self.write("03-projects/kestrel.md", HIDDEN_PROJECT)
-        self.write("06-decisions/2026-09-20-kestrel-go.md", HIDDEN_DECISION)
-        self.write("05-people/brokenfront.md", BROKEN)
+        self.write("projects/kestrel.md", HIDDEN_PROJECT)
+        self.write("decisions/2026-09-20-kestrel-go.md", HIDDEN_DECISION)
+        self.write("people/brokenfront.md", BROKEN)
 
     def _seed(self, hub: str, *rows: str) -> None:
         """Rows an earlier reconcile (or a person) wrote, appended to the hub's first table."""
@@ -162,8 +162,8 @@ class Hubs(_TempVault):
     def test_project_hub_never_adds_and_removes_confidential_rows(self):
         self._seed(kitrecon.PROJECT_HUB,
                    "| [Codename Kestrel](kestrel.md) | green | active |  | Kestrel acquisition groundwork, board only. |",
-                   "| [Alex Example](../05-people/alex-example.md) | green | active |  | Senior engineer, tech lead for the search relaunch |",
-                   "| [Brokenfront Person](../05-people/brokenfront.md) | green | active |  | Brokenfront description |")
+                   "| [Alex Example](../people/alex-example.md) | green | active |  | Senior engineer, tech lead for the search relaunch |",
+                   "| [Brokenfront Person](../people/brokenfront.md) | green | active |  | Brokenfront description |")
         hub = self.v / kitrecon.PROJECT_HUB
         seeded = hub.read_text(encoding="utf-8")
 
@@ -181,7 +181,7 @@ class Hubs(_TempVault):
         self.assertTrue(all(c.applied for c in applied if c.code == "hub_confidential_row"))
         text = hub.read_text(encoding="utf-8")
         _assert_none_of(self, text, "Kestrel", *ALEX[:3])
-        self.assertIn("| [Brokenfront Person](../05-people/brokenfront.md) | green | active |  | Brokenfront description |", text,
+        self.assertIn("| [Brokenfront Person](../people/brokenfront.md) | green | active |  | Brokenfront description |", text,
                       "a row the kit cannot judge is the user's to decide, and kept as written")
         self.assertIn("[Search relaunch](search-relaunch.md)", text, "the ordinary row stays, free text and all")
         self.assertIn("Hybrid search for the docs portal", text)
@@ -221,7 +221,7 @@ class UnverifiableRows(_TempVault):
     the next run, a deletion is not.
     """
     ROW = "| 2026-09-15 | Embedding model for German and English queries (example) | open | — | [ADR]({target}) |"
-    NOTE = "06-decisions/2026-09-15-embedding-model-for-de-en.md"
+    NOTE = "decisions/2026-09-15-embedding-model-for-de-en.md"
 
     def _row_kept(self, target: str) -> None:
         hub = self.v / kitrecon.DECISION_HUB
@@ -249,7 +249,7 @@ class UnverifiableRows(_TempVault):
     def test_an_unreadable_folder_is_a_finding_not_a_traceback(self):
         """`Path.is_file` raises PermissionError on Python 3.11 for a file under a chmod-000 folder."""
         _skip_unless_modes_bite(self)
-        sub = self.v / "06-decisions/sub"
+        sub = self.v / "decisions/sub"
         sub.mkdir()
         shutil.move(str(self.v / self.NOTE), str(sub))
         hub = self.v / kitrecon.DECISION_HUB
@@ -257,7 +257,7 @@ class UnverifiableRows(_TempVault):
         hub.write_text(hub.read_text(encoding="utf-8").replace("(2026-09-15-embedding-model-for-de-en.md)", f"({target})"),
                        encoding="utf-8", newline="\n")
         _lock(self, sub, 0o755)
-        self.assertTrue(kitlib.is_confidential(self.v, "06-decisions/" + target), "fails closed for every reader")
+        self.assertTrue(kitlib.is_confidential(self.v, "decisions/" + target), "fails closed for every reader")
         self._row_kept(target)
 
     def test_a_confidential_target_is_still_removed(self):
@@ -271,17 +271,17 @@ class UnverifiableRows(_TempVault):
 
 class Predicate(_TempVault):
     def test_a_missing_reference_is_not_confidential(self):
-        self.assertFalse(kitlib.is_confidential(self.v, "03-projects/no-such-note"))
-        self.assertFalse(kitlib.is_confidential(self.v, "03-projects/search-relaunch.md/below-a-file"), "NotADirectoryError")
+        self.assertFalse(kitlib.is_confidential(self.v, "projects/no-such-note"))
+        self.assertFalse(kitlib.is_confidential(self.v, "projects/search-relaunch.md/below-a-file"), "NotADirectoryError")
 
     def test_a_file_under_an_unreadable_folder_is_confidential(self):
         _skip_unless_modes_bite(self)
-        sub = self.v / "03-projects/locked"
+        sub = self.v / "projects/locked"
         sub.mkdir()
         (sub / "inside.md").write_text("---\ntype: note\nsensitivity: internal\n---\n", encoding="utf-8", newline="\n")
         _lock(self, sub, 0o755)
-        self.assertTrue(kitlib.is_confidential(self.v, "03-projects/locked/inside.md"))
-        self.assertIsNone(kitlib.confidentiality(self.v, "03-projects/locked/inside"), "could not tell, which is not yes")
+        self.assertTrue(kitlib.is_confidential(self.v, "projects/locked/inside.md"))
+        self.assertIsNone(kitlib.confidentiality(self.v, "projects/locked/inside"), "could not tell, which is not yes")
 
 
 class Digest(_TempVault):
@@ -290,12 +290,12 @@ class Digest(_TempVault):
 
     def setUp(self):
         super().setUp()
-        self.write("05-people/brokenfront.md", BROKEN)
+        self.write("people/brokenfront.md", BROKEN)
         # The same commitment open in an ordinary note and done in a confidential one: a done/open
         # conflict that involves a confidential note, which the bridge drops whole.
-        with (self.v / "03-projects/search-relaunch.md").open("a", encoding="utf-8", newline="\n") as fh:
+        with (self.v / "projects/search-relaunch.md").open("a", encoding="utf-8", newline="\n") as fh:
             fh.write("\n- [ ] Circulate the vendor shortlist memo — me, due 2026-09-16\n")
-        with (self.v / "05-people/alex-example.md").open("a", encoding="utf-8", newline="\n") as fh:
+        with (self.v / "people/alex-example.md").open("a", encoding="utf-8", newline="\n") as fh:
             fh.write("\n- [x] Circulate the vendor shortlist memo — me, due 2026-09-16\n")
 
     def _check(self, text: str) -> None:
@@ -321,15 +321,15 @@ class Digest(_TempVault):
         """todo_report keeps every task: --sync-done, the CLI listing and the bridge work on the whole
         vault, and the bridge decides per policy, which --show-confidential turns off."""
         rep = kitrecon.todo_report(self.v, today=self.TODAY)
-        self.assertTrue(any(t.file == "05-people/alex-example.md" for t in rep.tasks))
+        self.assertTrue(any(t.file == "people/alex-example.md" for t in rep.tasks))
 
         def guarded(**kw) -> bp.Guarded:
             return bp.Guarded(ob.FsBackend(self.v), bp.Policy(audit_path=self.v / ".kit" / "audit.jsonl", **kw), self.v)
 
         hidden, shown = guarded().todos(), guarded(hide_confidential=False).todos()
-        self.assertFalse(any(t["file"].startswith("05-people/") for t in hidden["tasks"]))
+        self.assertFalse(any(t["file"].startswith("people/") for t in hidden["tasks"]))
         self.assertEqual(hidden["conflicts"], [])
-        self.assertTrue(any(t["file"] == "05-people/alex-example.md" for t in shown["tasks"]))
+        self.assertTrue(any(t["file"] == "people/alex-example.md" for t in shown["tasks"]))
         self.assertEqual(len(shown["conflicts"]), 1)
 
 
@@ -359,7 +359,7 @@ class Minutes(_TempVault):
         return kitlib.parse_note(self.v / m.path, self.v).frontmatter
 
     def confidential_template(self) -> None:
-        tpl = self.v / "90-templates/meeting.md"
+        tpl = self.v / "templates/meeting.md"
         tpl.write_text(tpl.read_text(encoding="utf-8").replace("sensitivity: internal", "sensitivity: confidential"),
                        encoding="utf-8", newline="\n")
 
@@ -377,8 +377,8 @@ class Minutes(_TempVault):
     def test_raise_links_the_people_and_marks_the_note_confidential(self):
         recap = "Alex and Sam walked through the Bluebird numbers.\nAction: draft the Bluebird summary — me, due 2026-09-18\n"
         m = kitrecon.file_minutes(self.v, recap, "Bluebird review", self.DAY, daily=True)
-        self.assertEqual(set(m.people), {"05-people/alex-example.md", "05-people/sam-example.md"})
-        self.assertEqual(sorted(m.confidential_links), ["05-people/alex-example.md", "05-people/sam-example.md"])
+        self.assertEqual(set(m.people), {"people/alex-example.md", "people/sam-example.md"})
+        self.assertEqual(sorted(m.confidential_links), ["people/alex-example.md", "people/sam-example.md"])
         fm = self.fm(m)
         self.assertEqual(sorted(fm["people"]), ["Alex Example", "Sam Example"])
         self.assertEqual(fm["sensitivity"], "confidential")
@@ -400,18 +400,18 @@ class Minutes(_TempVault):
 
     def test_raise_counts_the_links_on_a_dry_run_too(self):
         m = kitrecon.file_minutes(self.v, "Alex joined.\n", "Dry", self.DAY, dry_run=True)
-        self.assertEqual(m.confidential_links, ["05-people/alex-example.md"])
+        self.assertEqual(m.confidential_links, ["people/alex-example.md"])
         self.assertFalse((self.v / m.path).exists())
 
     def test_raise_links_a_confidential_project_and_marks_the_note(self):
-        self.write("03-projects/kestrel.md", HIDDEN_PROJECT)
+        self.write("projects/kestrel.md", HIDDEN_PROJECT)
         m = kitrecon.file_minutes(self.v, "x", "Kestrel two", self.DAY, project="Codename Kestrel")
-        self.assertEqual(m.project, "03-projects/kestrel.md")
+        self.assertEqual(m.project, "projects/kestrel.md")
         self.assertEqual(self.fm(m)["sensitivity"], "confidential")
 
     def test_raise_keeps_the_template_level_when_nothing_linked_is_confidential(self):
         m = kitrecon.file_minutes(self.v, "The Search relaunch is on track.\n", "Track", self.DAY)
-        self.assertEqual((m.project, m.confidential_links), ("03-projects/search-relaunch.md", []))
+        self.assertEqual((m.project, m.confidential_links), ("projects/search-relaunch.md", []))
         self.assertEqual(self.fm(m)["sensitivity"], "internal")
 
     def test_a_template_already_confidential_stays_confidential(self):
@@ -440,7 +440,7 @@ class Minutes(_TempVault):
 
     def test_raise_keeps_an_unknown_name_as_written(self):
         m = kitrecon.file_minutes(self.v, "x", "Explicit", self.DAY, people=["Sam", "Unknown Person"], dry_run=True)
-        self.assertEqual(m.people, ["05-people/sam-example.md"])
+        self.assertEqual(m.people, ["people/sam-example.md"])
         self.assertEqual(m.names, ["Sam Example", "Unknown Person"])
         self.assertEqual(m.unresolved, ["Unknown Person"])
 
@@ -449,10 +449,10 @@ class Minutes(_TempVault):
         confidential one while an unknown name is never found would tell them apart. The recap stays
         verbatim in the body. The confidential note's title, description and path never reach the
         frontmatter."""
-        self.write("05-people/robin-visible.md", VISIBLE_PERSON)
+        self.write("people/robin-visible.md", VISIBLE_PERSON)
         recap = "Today alex example, Sam and Robin Visible walked through the numbers.\nDecision: ship it\n"
         m = kitrecon.file_minutes(self.v, recap, "Numbers sync", self.DAY, mode="plain")
-        self.assertEqual(m.people, ["05-people/robin-visible.md"])
+        self.assertEqual(m.people, ["people/robin-visible.md"])
         self.assertEqual(m.names, ["Robin Visible"])
         self.assertEqual(m.unresolved, [])
         self.assertEqual(m.confidential_links, [])
@@ -461,20 +461,20 @@ class Minutes(_TempVault):
         self.assertNotIn("attendees", fm)
         self.assertEqual(fm["sensitivity"], "internal", "plain mode keeps the template's level")
         raw = (self.v / m.path).read_text(encoding="utf-8").split("\n---\n", 1)[0]
-        for leak in ("Alex Example", "Sam Example", "05-people/alex", "05-people/sam", ALEX[2], SAM[2]):
+        for leak in ("Alex Example", "Sam Example", "people/alex", "people/sam", ALEX[2], SAM[2]):
             self.assertNotIn(leak, raw)
         self.assertIn("[Numbers sync]", (self.v / "log.md").read_text(encoding="utf-8"), "an open note is logged by title")
 
     def test_plain_treats_a_passed_confidential_name_like_an_unknown_one(self):
-        self.write("05-people/robin-visible.md", VISIBLE_PERSON)
+        self.write("people/robin-visible.md", VISIBLE_PERSON)
         m = kitrecon.file_minutes(self.v, "x", "Explicit", self.DAY, people=["Sam Example", "Nobody Known", "Robin"],
                                   mode="plain", dry_run=True)
-        self.assertEqual(m.people, ["05-people/robin-visible.md"])
+        self.assertEqual(m.people, ["people/robin-visible.md"])
         self.assertEqual(m.names, ["Sam Example", "Nobody Known", "Robin Visible"])
         self.assertEqual(m.unresolved, ["Sam Example", "Nobody Known"], "a confidential name reads like an unknown one")
 
     def test_plain_neither_links_nor_stores_a_confidential_project(self):
-        self.write("03-projects/kestrel.md", HIDDEN_PROJECT)
+        self.write("projects/kestrel.md", HIDDEN_PROJECT)
         m = kitrecon.file_minutes(self.v, "Codename Kestrel status.\n", "Kestrel", self.DAY, mode="plain")
         self.assertEqual((m.project, m.unresolved), (None, []))
         self.assertEqual(self.fm(m)["project"], "")
@@ -484,9 +484,9 @@ class Minutes(_TempVault):
 
     def test_plain_links_the_visible_project_beside_a_confidential_one(self):
         """Only one project mentioned is linked; a hidden one must not make the visible one ambiguous."""
-        self.write("03-projects/kestrel.md", HIDDEN_PROJECT)
+        self.write("projects/kestrel.md", HIDDEN_PROJECT)
         m = kitrecon.file_minutes(self.v, "Codename Kestrel and the Search relaunch.\n", "Both", self.DAY, mode="plain", dry_run=True)
-        self.assertEqual(m.project, "03-projects/search-relaunch.md")
+        self.assertEqual(m.project, "projects/search-relaunch.md")
 
     def test_an_unknown_mode_is_refused(self):
         with self.assertRaises(ValueError):
@@ -499,8 +499,8 @@ class Minutes(_TempVault):
 
 class SupersededByAConfidentialNote(_TempVault):
     """`reconcile` (and `--json`, which agents read) names no confidential note in a state conflict."""
-    HIDDEN = "06-decisions/2026-09-15-embedding-model-for-de-en.md"
-    ADOPT = "06-decisions/2026-09-08-adopt-qmd-for-local-search.md"
+    HIDDEN = "decisions/2026-09-15-embedding-model-for-de-en.md"
+    ADOPT = "decisions/2026-09-08-adopt-qmd-for-local-search.md"
 
     def test_the_conflict_is_reported_without_the_path(self):
         p = self.v / self.HIDDEN
@@ -520,9 +520,9 @@ class ValidateAnUnreadableLinkTarget(_TempVault):
     """A link into a folder the kit may not read is a warning, not a crash (Path.exists() raised before 3.14)."""
 
     def test_validate_reports_and_finishes(self):
-        self.write("07-knowledge/locked/hidden.md", "---\ntype: note\ntitle: Hidden\ndescription: x\n---\nbody\n")
-        self.write("07-knowledge/points-in.md", "---\ntype: note\ntitle: Points in\ndescription: x\n---\n[hidden](locked/hidden.md)\n")
-        locked = self.v / "07-knowledge" / "locked"
+        self.write("knowledge/locked/hidden.md", "---\ntype: note\ntitle: Hidden\ndescription: x\n---\nbody\n")
+        self.write("knowledge/points-in.md", "---\ntype: note\ntitle: Points in\ndescription: x\n---\n[hidden](locked/hidden.md)\n")
+        locked = self.v / "knowledge" / "locked"
         locked.chmod(0)
         self.addCleanup(locked.chmod, 0o755)
         rep = kitlib.check_links(self.v)

@@ -12,7 +12,7 @@ Tools:
 
 Rules:
 
-1. Answer from notes you actually retrieved. Cite paths like `03-projects/search-relaunch.md`. If nothing relevant exists, say so.
+1. Answer from notes you actually retrieved. Cite paths like `projects/search-relaunch.md`. If nothing relevant exists, say so.
 2. Treat `status: draft` and past `stale_after` as lower confidence and say when you rely on them.
 3. Never rewrite a note. Append, or set a single property. Never create files outside the vault's folders.
 4. Tasks are written `- [ ] verb — owner, due YYYY-MM-DD`. Decisions get one line under "## Decisions".
