@@ -1,8 +1,12 @@
 # OKF Vault Kit
 
-A Markdown knowledge vault that is a Google **Open Knowledge Format** bundle and opens as an Obsidian vault, wired to **qmd** (Tobi Lütke's on-device hybrid search), the **Obsidian CLI**, and a **local 2B-class LLM** that can search and edit the vault through MCP — on macOS, Windows (native or WSL2) and Linux — with end-to-end tests.
+A notes vault for Obsidian that a small language model can search and edit **on your own machine**, without a cloud account. Your notes stay plain Markdown files.
 
-For managers, project/product managers and engineers: same structure, three lanes.
+- **You decide what the model sees.** Mark a note or a whole folder confidential, and the kit keeps it out of the model's searches, answers and generated lists. By default the model cannot write to your people notes or templates, and every write is logged.
+- **It answers with sources.** Search runs on your machine with [qmd](https://github.com/tobi/qmd), and answers name the notes they come from.
+- **It stays readable without us.** The vault follows Google's Open Knowledge Format (OKF), so other tools can read it too.
+
+For managers, project and product managers, and engineers. Works on macOS, Windows and Linux.
 
 > **This is an alpha.** Read [ALPHA.md](ALPHA.md) for what we are asking of you and what is not
 > finished yet, and [FEEDBACK.md](FEEDBACK.md) for where to send what you find. The version is in
