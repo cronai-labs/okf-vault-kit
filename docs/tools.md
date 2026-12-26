@@ -158,6 +158,28 @@ when no vault is named, so a hook never gets a verdict on the kit's sample. As a
 `.git/hooks/pre-commit`: `uv run /path/to/okf-vault-kit/kit.py doctor --check --vault .` Plain `doctor`
 shows the same in rows and keeps its exit code.
 
+## Plain folder names
+
+`kit.py layout --to plain` renames the kit's folders from `05-people` to `people` and so on;
+`--to numbered` goes the other way. It is a dry run until you add `--apply`. Close Obsidian, stop any
+bridge and commit your own changes first.
+
+- **Renamed:** each folder that has the kit's other name. A folder with a name of your own stays. If the
+  new name is taken, nothing is written.
+- **Rewritten:** links and embeds, searches and views (`query`, `dataview`, `tasks` and `base` blocks,
+  `.base` files), canvases, Obsidian's daily-notes, templates, bookmarks and app settings, and the kit
+  config with its confidentiality rules and a `layout:` block.
+- **Listed, not rewritten:** every other line that names an old folder, such as prose, code, scripts and
+  plugin settings. `--all` shows all of them. Folders that start with `_` belong to a tool and are left out.
+- **Confidential stays confidential.** Before anything is written, the kit checks on a copy that the
+  config hides exactly the same files as before.
+
+Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders. A
+scheduled VaultOre workflow in a renamed folder has to be approved again.
+
+`kit.py upgrade --rollback` undoes it on the same machine and keeps notes you wrote meanwhile. The vault then
+has schema 3, so a kit up to 0.4 refuses it.
+
 ## Upgrading a vault
 
 `kit.py upgrade --vault ~/Notes/vault` shows what a vault made with an older kit needs, and changes
@@ -293,6 +315,7 @@ uv run kit.py examples remove [--dry-run]                                # delet
 uv run kit.py policy export [--out FILE]                                 # what is confidential, as JSON
 uv run kit.py agent-settings claude-code [--apply | --check | --remove] [--allow-git]   # deny it to Claude Code's own tools
 uv run kit.py upgrade [--apply] [--rollback] [--force]                 # bring a vault made with an older kit to this one's formats
+uv run kit.py layout --to plain|numbered [--apply] [--all]             # rename the kit's folders, and what points at them
 uv run kit.py config migrate [--apply] [--force]                         # move .kit/config.yml to .okf-vault-kit.yaml
 uv run mcp/vault_bridge.py --backend fs --vault ~/Notes/vault          # MCP server, headless
 uv run mcp/vault_bridge.py --backend cli --vault-name "vault"          # MCP server via official CLI
