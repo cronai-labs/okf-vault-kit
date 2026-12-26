@@ -77,7 +77,7 @@ mean touching `kit.py`.
 ## Folder roles: your own folder names
 
 The kit works by what a folder is for. It knows each role under two names, `05-people` and `people`, and
-takes the numbered one unless only the plain one is there. `init` gives a new vault the plain names and
+takes the one that is there, or the numbered one if both are. `init` gives a new vault the plain names and
 writes them into this block. If you call a folder something else, say so:
 
 ```yaml

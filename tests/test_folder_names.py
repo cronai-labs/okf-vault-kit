@@ -620,9 +620,12 @@ class NewVaults(_Vault):
         for rel, (data, _) in tree(VAULT).items():
             if rel.startswith(".kit/"):
                 continue
-            place, text = kitupgrade.shipped(rel, odd)
-            self.assertEqual(back.sub(lambda m: there[m.group(0)], text.decode("utf-8")), data.decode("utf-8"), rel)
+            place, now = kitupgrade.shipped(rel, odd)
+            self.assertEqual(back.sub(lambda m: there[m.group(0)], now.decode("utf-8")), data.decode("utf-8"), rel)
             self.assertFalse(place.startswith(tuple(f"{r}/" for r in roles)))
+            for m in kitupgrade._FOLDER.finditer(text := data.decode("utf-8")):
+                self.assertRegex(text[:m.start()], r"""(?:"folder": "|inFolder\("|path:"|\]\(|\.\./|`|"(?:\w+P|p)ath": "|"template": "|qmd get "|\n\s*")\Z""" if text[m.end()] == "/" else
+                                 r"""(?:"folder": "|inFolder\("|path:")\Z""", f"{rel}: is this {m.group(0)} a folder?")
             for word in re.findall(r"`([^`\n]+)`", data.decode("utf-8")):
                 self.assertNotIn(word, set(roles) - {"people", "system"}, f"{rel}: write `{word}/` for the folder (those two alone are a property and a type)")
         v = temp_vault(odd)
