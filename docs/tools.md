@@ -167,20 +167,29 @@ bridge and commit your own changes first.
 - **Renamed:** each folder that has the kit's other name. A folder with a name of your own stays. If the
   new name is taken, nothing is written.
 - **Rewritten:** links and embeds, searches and views (`query`, `dataview`, `tasks` and `base` blocks,
-  `.base` files), canvases, Obsidian's daily-notes, templates, bookmarks and app settings, and the kit
-  config with its confidentiality rules and a `layout:` block.
+  `.base` files), files and wikilinks on canvases, Obsidian's daily-notes, templates, bookmarks and app
+  settings, the vault's own `.gitignore` and `.gitattributes`, and the kit config with its
+  confidentiality rules and a `layout:` block.
 - **Going back to numbers:** `people` is also an ordinary word, so a plain name is replaced only where a
   path is meant, as in `path:`, `FROM` or `inFolder()`. A column or collection called `projects` stays.
-- **Listed, not rewritten:** every other line that names an old folder, such as prose, code, scripts and
-  plugin settings. `--all` shows all of them. Folders that start with `_` belong to a tool and are left out.
-- **Confidential stays confidential.** Before anything is written, the kit checks on a copy that the
-  config hides exactly the same files as before.
+- **Listed, not rewritten:** other lines that name an old folder, such as prose, code, scripts and plugin
+  settings. `--all` shows all of them. Lines of confidential files are only counted, unless you add
+  `--show-confidential`. Folders that start with `_` belong to a tool and are left out, and so are files
+  that are not text, and files over 2 MB that are not notes, views or canvases.
+- **What is hidden stays hidden.** Nothing is written if a confidentiality rule, or a rule that keeps a
+  folder out of git or encrypts it there, holds for the old name and cannot be made to hold for the new one.
+  That goes for a rule no file matches yet, and for the rules of a checkout the vault is in. Not looked at:
+  git's settings for your whole account, and the ignore lists of other tools, which are listed at most.
+- **Links in the file system** into a renamed folder would lead nowhere, so they stop it as well.
 
-Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders. A
-scheduled VaultOre workflow in a renamed folder has to be approved again.
+Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders, and
+until then they protect the old names only. A scheduled VaultOre workflow in a renamed folder has to be
+approved again. `kit.py upgrade` does not update the templates and system notes of a vault with plain names yet.
 
-`kit.py upgrade --rollback` undoes it on the same machine and keeps notes you wrote meanwhile. The vault then
-has schema 3, so a kit up to 0.4 refuses it.
+The vault then has schema 3, so a kit up to 0.4 refuses it. `kit.py upgrade --rollback` undoes all of it on
+the same machine, the schema included. It keeps notes you wrote and lines you changed meanwhile. Run
+`agent-settings` again after that too, and `kit.py validate`, which names links in new notes that need the
+old folder names.
 
 ## Upgrading a vault
 

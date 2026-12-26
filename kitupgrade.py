@@ -98,6 +98,28 @@ class Plan:
         return [c for c in merged.values() if c.before.data != c.after.data]
 
 
+class Names(dict[str, str]):
+    """The folders to rename, {now: then}. Found in any spelling of upper and lower case where the disk does so too."""
+
+    def __init__(self, moves, root: Path | None = None):
+        super().__init__(moves)
+        self.anycase = root is not None and any(old.swapcase() != old and (root / old.swapcase()).is_dir() for old in self)
+        self._folded = {k.casefold(): v for k, v in self.items()}
+
+    def __missing__(self, name: str) -> str:
+        if self.anycase:
+            return self._folded[name.casefold()]
+        raise KeyError(name)
+
+    def __contains__(self, name: object) -> bool:
+        return super().__contains__(name) or (self.anycase and isinstance(name, str) and name.casefold() in self._folded)
+
+    def then(self, rel: str) -> str:
+        """What a file or folder of the vault is called after the renames."""
+        top, sep, rest = rel.partition("/")
+        return (self[top] if top in self else top) + sep + rest      # noqa: SIM401 (`get` knows one spelling only)
+
+
 class View:
     """The vault as it will be once the steps so far are done. A migration reads through this."""
 
@@ -120,7 +142,7 @@ def _path(root: Path, rel: str) -> Path:
     link replaces the link, and a linked folder is somewhere else. The records are files too, so what
     they name is checked like anything else."""
     parts = PurePosixPath(rel).parts
-    if not parts or rel.startswith("/") or "\\" in rel or ":" in parts[0] or ".." in parts:
+    if not parts or rel.startswith("/") or "\\" in rel or (":" in parts[0] if os.name == "nt" else re.match("[A-Za-z]:", parts[0])) or ".." in parts:
         raise Refused(f"{rel!r} is not a path inside the vault")
     path = root
     for part in parts:
@@ -220,6 +242,7 @@ class Record:
     lock_after: State
     new_folders: list[str]
     moves: list[tuple[str, str]] = field(default_factory=list)
+    notes: list[str] = field(default_factory=list)      # what an undo has to tell the user; not saved
 
     def folder(self, root: Path) -> Path:
         return _path(root, f"{DATA_REL}/{self.id}")
@@ -287,41 +310,61 @@ def _renamed(root: Path, moves: list[tuple[str, str]]) -> list[tuple[str, str]]:
     return done
 
 
-def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False) -> list[str]:
-    """Put `changes` back to what they were, and the lock file last. Returns what --force moved aside.
+def _where(root: Path, moves: list[tuple[str, str]]) -> Callable[[str], str]:
+    """Where a file named by its place after the renames is now: a folder may not have been renamed yet, or
+    be back under its old name, and someone else may have done that. So each one is looked at."""
+    old_names = {new: old for old, new in moves if not _is_there(root, new)}
 
-    A file that is neither what the run found nor what it wrote was edited since: refused before
-    anything is touched, unless `force`, which keeps the edited file in the record's folder."""
+    def where(rel: str) -> str:
+        top, sep, rest = rel.partition("/")
+        return old_names.get(top, top) + sep + rest if sep else rel
+    return where
+
+
+def _some(names: list[str]) -> str:
+    return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
+
+
+def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False) -> list[str]:
+    """Put `changes` back to what they were, then the folders, and the lock file last. Returns what --force moved aside.
+
+    Judged by what is there, file by file, not by how far the run got: something else may have renamed or
+    deleted a folder since. A file that is neither what the run found nor what it wrote was edited: refused
+    before anything is touched, unless `force`, which keeps the edited file in the record's folder."""
     moved = _renamed(root, rec.moves)
-    if len(moved) < len(rec.moves):
-        changes = []                     # files are changed after the last rename only
-    edited = [c for c in changes if read_state(root, c.rel).data not in (c.before.data, c.after.data)]
+    where = _where(root, rec.moves)
+    now = {c.rel: read_state(root, where(c.rel)) for c in changes}
+    edited = [c for c in changes if now[c.rel].data not in (c.before.data, c.after.data)]
     if edited and not force:
-        raise Refused(f"{', '.join(c.rel for c in edited)} changed since the upgrade started; look at it, then add --force to "
+        raise Refused(f"{_some([where(c.rel) for c in edited])} changed since the upgrade started; look at it, then add --force to "
                       f"put back the version from before (yours is kept in {DATA_REL}/{rec.id}/)")
-    kept = _keep(root, rec, edited)
+    kept = _keep(root, rec, [(where(c.rel), now[c.rel]) for c in edited])
     # What was there comes back before what was new goes, for the same reason as in `_run`.
     for c in sorted(changes, key=lambda c: c.before.data is None):
-        put(root, c.rel, c.before)
+        if now[c.rel].data != c.before.data:
+            put(root, where(c.rel), c.before)
     for rel in sorted(rec.new_folders, key=len, reverse=True):
         with contextlib.suppress(OSError):
             _path(root, rel).rmdir()
     for old, new in reversed(moved):
         rename(root, new, old)
+    for old, _new in rec.moves:
+        if not _is_there(root, old):
+            _path(root, old).mkdir()
+            rec.notes.append(f"{old} was gone; it is there again, empty")
     put(root, kitlib.LOCK_REL, rec.lock_before)
     if not kept:
         _forget(root, rec)
     return kept
 
 
-def _keep(root: Path, rec: Record, edited: list[Change]) -> list[str]:
+def _keep(root: Path, rec: Record, edited: list[tuple[str, State]]) -> list[str]:
     kept = []
-    for n, c in enumerate(edited):
-        now = read_state(root, c.rel)
+    for n, (name, now) in enumerate(edited):
         if now.data is not None:
-            rel = f"{DATA_REL}/{rec.id}/edited-{n}-{PurePosixPath(c.rel).name}"
+            rel = f"{DATA_REL}/{rec.id}/edited-{n}-{PurePosixPath(name).name}"
             put(root, rel, now)
-            kept.append(f"{c.rel} as {rel}")
+            kept.append(f"{name} as {rel}")
     return kept
 
 
@@ -386,12 +429,12 @@ def apply(root: Path, plan: Plan) -> Record:
         return _run(root, plan.changes, plan.lock_before, final, plan.moves)
 
 
-def recover(root: Path, force: bool = False) -> list[str]:
-    """Put a vault whose upgrade did not finish back to what it was before it."""
+def recover(root: Path, force: bool = False) -> tuple[Record, list[str]]:
+    """Put a vault whose upgrade did not finish back to what it was before it. (its record, what --force moved aside)"""
     root = Path(root).resolve()
     with _only_one(root):
         rec = Record.load(root, _lock_data(read_state(root, kitlib.LOCK_REL)).get("upgrading"))
-        return _restore(root, rec, rec.changes, force)
+        return rec, _restore(root, rec, rec.changes, force)
 
 
 def last(root: Path) -> Record | None:
@@ -401,26 +444,47 @@ def last(root: Path) -> Record | None:
     return None if run is None else Record.load(root, run)
 
 
-def rollback(root: Path, rec: Record, force: bool = False) -> list[str]:
-    """Undo a finished upgrade: the same transaction, the other way round."""
+def rollback(root: Path, rec: Record, force: bool = False,
+             revise: Callable[[Change, bytes], bytes | None] | None = None) -> list[str]:
+    """Undo a finished upgrade: the same transaction, the other way round.
+
+    A file edited since is refused without `force`, which puts the old version back and keeps the edited one.
+    Before that, `revise` (for a change that only rewrote paths) may take the change out of the edited text."""
     root = Path(root).resolve()
     with _only_one(root):
-        now = {rel: read_state(root, rel) for rel in [*(c.rel for c in rec.changes), kitlib.LOCK_REL]}
-        # A `.kit-new` that is gone was merged and deleted, as asked: no edit to lose.
-        edited = [c for c in rec.changes if now[c.rel].data != c.after.data
-                  and not (c.rel.endswith(NEW_SUFFIX) and now[c.rel].data is None)]
+        where = _where(root, rec.moves)
+        _renamed(root, rec.moves)
+        now = {rel: read_state(root, where(rel)) for rel in [*(c.rel for c in rec.changes), kitlib.LOCK_REL]}
+        then = {c.rel: c.before for c in rec.changes}
+        edited = []
+        for c in rec.changes:
+            data = now[c.rel].data
+            # A `.kit-new` that is gone was merged and deleted, as asked: no edit to lose.
+            if data == c.after.data or (c.rel.endswith(NEW_SUFFIX) and data is None):
+                continue
+            if revise and data is None:
+                then[c.rel] = ABSENT                     # deleted since, and stays so
+            elif revise and data is not None and (new := revise(c, data)) is not None:
+                then[c.rel] = State(new, now[c.rel].mode)
+                rec.notes.append(f"kept your changes in {where(c.rel)}")
+            else:
+                edited.append(c)
         names = [c.rel for c in edited] + ([kitlib.LOCK_REL] if now[kitlib.LOCK_REL].data != rec.lock_after.data else [])
         if names and not force:
-            raise Refused(f"{', '.join(names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
+            raise Refused(f"{_some(names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
                           f"it anyway (your version is kept in {DATA_REL}/{rec.id}/)")
-        kept = _keep(root, rec, edited)
+        kept = _keep(root, rec, [(c.rel, now[c.rel]) for c in edited])
         was = {new: old for old, new in rec.moves}
+        # A folder that is gone, or has its old name again, is not in the way of the others.
+        back_again = [(new, old) for old, new in rec.moves if _is_there(root, new)]
+        rec.notes += [f"{new} is not there any more, so it was not renamed back" for old, new in rec.moves
+                      if not _is_there(root, new) and not _is_there(root, old)]
 
         def before(rel: str) -> str:
             top, sep, rest = rel.partition("/")
-            return was.get(top, top) + sep + rest
-        back = _run(root, [Change(before(c.rel), now[c.rel], c.before) for c in rec.changes], now[kitlib.LOCK_REL],
-                    lambda _run: rec.lock_before, [(new, old) for old, new in rec.moves])
+            return was.get(top, top) + sep + rest if sep else rel
+        back = _run(root, [Change(before(c.rel), now[c.rel], then[c.rel]) for c in rec.changes if now[c.rel].data != then[c.rel].data],
+                    now[kitlib.LOCK_REL], lambda _run: rec.lock_before, back_again)
         for rel in sorted(rec.new_folders, key=len, reverse=True):
             with contextlib.suppress(OSError):
                 _path(root, rel).rmdir()
@@ -738,15 +802,14 @@ def _write_new(path: Path, data: bytes) -> None:
     path.write_bytes(data)
 
 
-def _hidden(root: Path, names: dict[str, str]) -> set[str]:
-    """The files the vault's config makes confidential whatever they say themselves, called as after the renames."""
+def _hidden(root: Path) -> set[str]:
+    """The files the vault's config makes confidential whatever they say themselves."""
     out = set()
     for folder, _dirs, files in os.walk(root):
         for n in files:
             rel = (Path(folder) / n).relative_to(root).as_posix()
             if kitlib.confidential_floor(root, rel) is not False:
-                top, sep, rest = rel.partition("/")
-                out.add(names.get(top, top) + sep + rest if sep else rel)
+                out.add(rel)
     return out - {kitlib.CONFIG_REL, kitlib.LOCK_REL}
 
 
@@ -758,27 +821,27 @@ def check(root: Path, plan: Plan) -> tuple[list[str], list[str]]:
     root = Path(root).resolve()
     if not plan.changes and not plan.moves:
         return [], []
-    names = dict(plan.moves)
+    names = Names(plan.moves, root)
     with tempfile.TemporaryDirectory(prefix="okf-kit-") as tmp:
         stage = Path(tmp).resolve() / "vault"
         _copy_for_check(root, stage)
         # Both from the copy: a link to a file outside the vault leads nowhere from here, before and after.
         was_errors, was_warnings = _findings(stage)
-        hidden = _hidden(stage, names)
+        hidden = {names.then(rel) for rel in _hidden(stage)}
         for old, new in plan.moves:
             _path(stage, old).rename(_path(stage, new))
         for c in plan.changes:
             _place(stage, c.rel, c.after)
         _place(stage, kitlib.LOCK_REL, _lock_state({"schema": plan.schema}, 0o644))
         kitlib._POLICY_CACHE.pop(str(stage), None)
-        if plan.moves and (differs := sorted(hidden ^ _hidden(stage, {}))):
-            raise Refused(f"{len(differs)} file(s) would be confidential before and not after, or the other way round, {differs[0]} for one: "
-                          f"a rule in {kitlib.CONFIG_REL} names a folder in a way the kit cannot follow. Nothing was written; rewrite that rule "
+        if plan.moves and (differs := sorted(hidden ^ _hidden(stage))):
+            raise Refused(f"{len(differs)} file(s) would be confidential before and not after, or the other way round, the first in "
+                          f"{differs[0].partition('/')[0]}: a rule in {kitlib.CONFIG_REL} names a folder in a way the kit cannot follow. Nothing was written; rewrite that rule "
                           "so that it holds for both names, then run this again")
         errors, warnings = _findings(stage)
     if not names:
         return sorted(errors - was_errors), sorted(warnings - was_warnings)
-    old = re.compile(rf"(?<![\w-])({'|'.join(re.escape(n) for n in names)})(?![\w-])")
+    old = re.compile(rf"(?<![\w-])({'|'.join(re.escape(n) for n in names)})(?![\w-])", re.IGNORECASE if names.anycase else 0)
 
     def new(now: set[str], was: set[str]) -> list[str]:
         """Both sides with the new names: a plain one is also a word, which a message may hold before and after."""

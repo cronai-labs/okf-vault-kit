@@ -34,6 +34,7 @@ import argparse
 import contextlib
 import datetime as dt
 import fnmatch
+import functools
 import importlib.metadata
 import itertools
 import json
@@ -1174,7 +1175,7 @@ def cmd_layout(args) -> int:
     """Rename a vault's folders to the plain or the numbered names, with everything that points at them (#113)."""
     vault = _vault(args.vault, write=args.apply)
     try:
-        plan, notes, left = kitlayout.plan(vault, args.to)
+        plan, notes, left = kitlayout.plan(vault, args.to, args.show_confidential)
         for note in notes:
             print(note)
         if plan is None:
@@ -1183,7 +1184,7 @@ def cmd_layout(args) -> int:
         errors, warnings = kitupgrade.check(vault, plan)
         if errors:
             print(f"`validate` would then report {len(errors)} new error(s):", *(f"  {e}" for e in errors[:10]), sep="\n")
-            return _refuse("nothing was written; this is most likely a fault of the kit, so please report it")
+            return _refuse("nothing was written; look at the lines named above, and if nothing is wrong with them, please report this")
         if args.apply:
             kitupgrade.apply(vault, plan)
     except kitupgrade.Refused as exc:
@@ -1215,7 +1216,13 @@ def _left_over(left: list[tuple[str, int, str]], everything: bool) -> None:
         return
     files: dict[str, list[tuple[int, str]]] = {}
     for rel, n, line in left:
-        files.setdefault(rel, []).append((n, line))
+        if rel:
+            files.setdefault(rel, []).append((n, line))
+    if hidden := sum(not rel for rel, _, _ in left):
+        print(f"not rewritten and not shown: {hidden} line(s) in confidential files name an old folder (--show-confidential shows them)")
+    left = [x for x in left if x[0]]
+    if not left:
+        return
     print(f"not rewritten, change by hand where it matters: {len(left)} line(s) in {len(files)} file(s) name an old folder")
     for rel, lines in files.items():
         for n, line in lines if everything else lines[:2]:
@@ -1236,7 +1243,10 @@ def _upgrade(vault: Path, args) -> int:
                   "back.\ndry run: nothing written; --apply puts the vault back as it was before"
                   + (" and stops there" if args.rollback else ", then upgrades it"))
             return 1
-        _kept(kitupgrade.recover(vault, args.force))
+        rec, kept = kitupgrade.recover(vault, args.force)
+        _kept(kept)
+        for note in rec.notes:
+            print(note)
         print("put the vault back as it was before the interrupted upgrade")
         if args.rollback:
             return 0
@@ -1249,7 +1259,8 @@ def _upgrade(vault: Path, args) -> int:
             print("nothing to roll back: the kit has not upgraded this vault, or that was undone")
             return 0
         verb = "put back" if args.apply else "would put back"
-        kept = kitupgrade.rollback(vault, rec, args.force) if args.apply else []
+        revise = functools.partial(kitlayout.taken_back, rec.moves) if rec.moves else None
+        kept = kitupgrade.rollback(vault, rec, args.force, revise) if args.apply else []
         for old, new in rec.moves:
             print(f"{'renamed' if args.apply else 'would rename'} {new} back to {old}")
         for c in rec.changes:
@@ -1257,6 +1268,13 @@ def _upgrade(vault: Path, args) -> int:
         print(f"{verb} {kitlib.LOCK_REL} as it was" if rec.lock_before.data is not None else
               f"{'removed' if args.apply else 'would remove'} {kitlib.LOCK_REL}")
         _kept(kept)
+        for note in rec.notes:
+            print(note)
+        if rec.moves and args.apply:
+            settings = kitagent.doctor_row(vault)[1]
+            if settings not in ("ok", "-"):
+                print(f"left to do now: `kit.py agent-settings claude-code --apply`, since they still name the other folder names ({settings})")
+            print("left to do: `kit.py index`; `kit.py validate` names any link in notes you wrote since that needs the old folder names")
         if not args.apply:
             print("dry run: nothing written; add --apply to undo the last upgrade")
         elif kitlib.vault_schema(vault).error:
@@ -2146,6 +2164,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--to", choices=kitlayout.TARGETS, required=True); p.add_argument("--vault")
     p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")
     p.add_argument("--all", action="store_true", help="list every line that is not rewritten, not only the first ones of each file")
+    p.add_argument("--show-confidential", action="store_true", help="show the lines of confidential files as well, instead of their number only")
     p.set_defaults(fn=cmd_layout)
 
     args = ap.parse_args(argv)

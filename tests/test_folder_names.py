@@ -41,6 +41,9 @@ class Rewriting(unittest.TestCase):
             ("[r]: ../05-people/ada.md", "[r]: ../people/ada.md"),
             ("[[05-people/ada|05-people]]", "[[people/ada|05-people]]"),
             ("![[05-people/ada#role]]", "![[people/ada#role]]"),
+            ("[[../05-people/ada]]", "[[../people/ada]]"),
+            ("a ` b\n\n[x](../05-people/ada.md)\n\nc ` d", "a ` b\n\n[x](../people/ada.md)\n\nc ` d"),
+            ("```a``` b\n\n[x](../05-people/ada.md)", "```a``` b\n\n[x](../people/ada.md)"),
         ):
             with self.subTest(old):
                 self.assertEqual(self.note(old), new)
@@ -81,6 +84,37 @@ class Rewriting(unittest.TestCase):
         ):
             with self.subTest(old):
                 self.assertEqual(kitlayout.in_strings(old, back), new)
+
+    def test_the_same_forms_both_ways(self):
+        back = {new: old for old, new in MOVES.items()}
+        for old, new, how in (
+            ('- file.path.startsWith("05-people/x")\n- file.hasLink("05-people/ada")\n- file.folder.contains("05-people")',
+             '- file.path.startsWith("people/x")\n- file.hasLink("people/ada")\n- file.folder.contains("people")', kitlayout.in_strings),
+            ("- 'file.inFolder(\"05-people\")'\n- \"file.inFolder(\\\"05-people\\\")\"", "- 'file.inFolder(\"people\")'\n- \"file.inFolder(\\\"people\\\")\"", kitlayout.in_strings),
+            ('{"type":"search","query":"path:05-people x"}', '{"type":"search","query":"path:people x"}', kitlayout.in_strings),
+            ('{"query":"path:\\"05-people\\""}', '{"query":"path:\\"people\\""}', kitlayout.in_strings),
+            ('{"file":"05-people/a.md"},{"text":"[[05-people/a]] people/x"}', '{"file":"people/a.md"},{"text":"[[people/a]] people/x"}', kitlayout.in_canvas),
+            ("> ```query\n> path:\"05-people\" tag:#05-people-x\n> ```", "> ```query\n> path:\"people\" tag:#05-people-x\n> ```", self.in_note),
+            ("- ```dataview\n  LIST WHERE contains(l, [[05-people/ada]])\n  ```", "- ```dataview\n  LIST WHERE contains(l, [[people/ada]])\n  ```", self.in_note),
+        ):
+            with self.subTest(old):
+                self.assertEqual(how(old, MOVES), new)
+                self.assertEqual(how(new, back), old)
+        for same in ('```query\ntag:#05-people\n```', '```query\npath:"05-people and places"\n```'):
+            self.assertEqual(self.note(same), same)
+        self.assertEqual(kitlayout.in_note('```query\npath:"people and places"\n```', "a.md", back), '```query\npath:"people and places"\n```')
+
+    @staticmethod
+    def in_note(text: str, moves: dict[str, str]) -> str:
+        return kitlayout.in_note(text, "a.md", moves)
+
+    def test_git_rules(self):
+        for old, new in (("/05-people/\n", "/people/\n"), ("!05-people/ada.md  \r\n", "!people/ada.md  \r\n"), ("# 05-people/\n", "# 05-people/\n"),
+                         ("05-people/\nx\n", "05-people/\n/people/\nx\n"), ("05-people", "05-people\n/people\n"), ("05-people/\n/people/\n", "05-people/\n/people/\n"),
+                         ("a/05-people/\n", "a/05-people/\n")):
+            with self.subTest(old):
+                self.assertEqual(kitlayout.in_git_rules(old, MOVES), new)
+        self.assertEqual(kitlayout.in_git_rules('05-people/** filter=x\n"05-people/a b" -text\n', MOVES, True), 'people/** filter=x\n"people/a b" -text\n')
 
     def test_line_endings_stay(self):
         self.assertEqual(self.note("a\r\n[x](../05-people/a.md)\r\n```query\r\npath:\"05-people\"\r\n```\r\n"),
@@ -185,6 +219,136 @@ class TheCommand(_Vault):
         self.assertEqual(code, 2)
         self.assertIn("confidential before and not after", err)
         self.assertEqual(tree(self.v), before)
+
+    def refused(self, why: str) -> None:
+        before = tree(self.v)
+        code, _, err = self.layout("plain", "--apply")
+        self.assertEqual((code, tree(self.v) == before), (2, True))
+        self.assertIn(why, err)
+
+    def test_a_rule_no_file_matches_yet_is_followed_or_stops_it(self):
+        for n, (rule, new) in enumerate((("confidential_folders: [05-People/private]", "people/private/x.md"), ("confidential_folders: [./05-people/hr]", "people/hr/x.md"),
+                                         ("confidential_paths: ['0?-people/hr/**']", None), ("confidential_paths: ['**/05-people/pay*']", None),
+                                         ("confidential_paths: ['0?-people/hr/**', 'people/hr/**']", "people/hr/x.md"), ("open_folders: [people]", None))):
+            with self.subTest(rule):
+                if n:
+                    self.setUp()
+                self.as_0_4(f"confidentiality:\n  {rule}\n")
+                if new is None:
+                    self.refused("Nothing was written")
+                else:
+                    self.assertEqual(self.layout("plain", "--apply")[0], 0)
+                    self.assertTrue(kitlib.confidential_floor(self.v, new))
+
+    def test_deleted_notes_stay_confidential(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        write(self.v, ".trash/05-people/x.md", NOTE)
+        self.refused("empty the trash")
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_what_git_leaves_out_or_encrypts_stays_so(self):
+        self.as_0_4()
+        write(self.v, ".gitignore", ".kit/\n/05-people/\n")
+        write(self.v, ".gitattributes", "03-projects/** filter=secret\n")
+
+        def git(*args: str) -> str:
+            return subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=self.v, capture_output=True, text=True, check=False).stdout
+        git("init", "-q")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        self.assertIn("people/x.md", git("check-ignore", "people/x.md"))
+        self.assertIn("filter: secret", git("check-attr", "filter", "projects/x.md"))
+        self.assertEqual(self.upgrade("--rollback", "--apply")[0], 0)
+        for where, rule in ((".gitignore", "/0?-people/"), (".git/info/exclude", "05-people/"), (".git/info/attributes", "05-people/** filter=x")):
+            with self.subTest(where):
+                kept = (self.v / where).read_text(encoding="utf-8") if (self.v / where).exists() else ""
+                write(self.v, where, rule + "\n")
+                self.refused("git would treat")
+                write(self.v, where, f"{rule}\n{rule.replace('0?-', '').replace('05-', '')}\n")
+                self.assertEqual(self.layout("plain")[0], 0)
+                write(self.v, where, kept)
+
+    def test_a_rule_of_a_checkout_the_vault_is_in(self):
+        self.as_0_4()
+        (self.v.parent / ".git").mkdir()
+        write(self.v.parent, ".gitignore", f"other/05-people/\n{self.v.name}/05-people/\n")
+        self.refused(f"{self.v.name}/05-people")
+        write(self.v.parent, ".gitignore", "other/05-people/\n")
+        self.assertEqual(self.layout("plain")[0], 0)
+
+    def test_confidential_lines_are_counted_and_not_shown(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        write(self.v, "05-people/x.md", NOTE + "SALARY see 05-people/ada\n")
+        write(self.v, "03-projects/y.md", NOTE.replace("title", "sensitivity: confidential\ntitle") + "SECRET see 05-people/ada\n")
+        out = self.layout("plain", "--all")[1]
+        self.assertNotRegex(out, "SALARY|SECRET|people/x.md|projects/y.md")
+        self.assertRegex(out, r"not shown: \d+ line")
+        self.assertRegex(self.layout("plain", "--all", "--show-confidential")[1], r"(?s)SECRET.*SALARY|SALARY.*SECRET")
+
+    def test_undo_after_an_index_an_edit_and_a_deletion(self):
+        self.as_0_4()
+        write(self.v, "03-projects/a.md", NOTE + "[p](../05-people/ada.md)\n[q](../05-people/ada.md)\n")
+        write(self.v, "05-people/ada.md", NOTE)
+        write(self.v, "08-resources/gone.md", NOTE + "[p](../05-people/ada.md)\n")
+        self.assertEqual(main("index", "--vault", str(self.v))[0], 0)
+        before = tree(self.v)
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        text = (self.v / "projects/a.md").read_text(encoding="utf-8")
+        write(self.v, "projects/a.md", text.replace("[q]", "MINE [q]"))
+        shutil.rmtree(self.v / "resources")
+        write(self.v, "people/new.md", NOTE)
+        self.assertEqual(main("index", "--vault", str(self.v))[0], 0)
+        code, out, err = self.upgrade("--rollback", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertIn("resources is not there any more", out)
+        self.assertEqual((self.v / "03-projects/a.md").read_text(encoding="utf-8"), NOTE + "[p](../05-people/ada.md)\nMINE [q](../05-people/ada.md)\n")
+        self.assertIn("05-people/new.md", (self.v / "index.md").read_text(encoding="utf-8"))
+        now = tree(self.v)
+        self.assertEqual({k for k in before if before[k] != now.get(k)} - {"index.md", "03-projects/a.md"}, {k for k in before if k.startswith("08-resources/")})
+
+    def test_undo_names_the_agent_settings(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        self.assertEqual(main("agent-settings", "claude-code", "--apply", "--vault", str(self.v))[0], 0)
+        self.assertIn("left to do now: `kit.py agent-settings", self.upgrade("--rollback", "--apply")[1])
+
+    def test_vaults_that_are_fine_are_not_refused(self):
+        self.as_0_4('layout:\n  project_hub: "03-projects/my hub.md"   # mine\n')
+        (self.v / "03-projects/projects.md").rename(self.v / "03-projects/my hub.md")
+        write(self.v, "03-projects/big.md", NOTE + "[x](../05-people/ada.md)\n" + "x" * 2_100_000)
+        write(self.v, "05-people/ada.md", NOTE)
+        if kit.os.name != "nt":
+            write(self.v, "Meeting 10:30.md", NOTE)
+        code, _, err = self.layout("plain", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertEqual(kitlib.vault_layout(self.v)["project_hub"], "projects/my hub.md")
+        self.assertIn('"projects/my hub.md"   # mine', (self.v / NEW).read_text(encoding="utf-8"))
+        self.assertIn("(../people/ada.md)", (self.v / "projects/big.md").read_text(encoding="utf-8"))
+
+    @unittest.skipIf(kit.os.name == "nt" or not hasattr(kit.os, "geteuid") or kit.os.geteuid() == 0, "needs file modes that hold")
+    def test_a_note_that_cannot_be_read_is_named(self):
+        self.as_0_4()
+        write(self.v, "03-projects/shut.md", NOTE)
+        (self.v / "03-projects/shut.md").chmod(0)
+        code, out, err = self.layout("plain", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertIn("not looked at: projects/shut.md cannot be read", out)
+
+    @unittest.skipIf(kit.os.name == "nt", "a link needs a permission there")
+    def test_a_link_that_would_lead_nowhere_stops_it(self):
+        self.as_0_4()
+        (self.v / "03-projects/people").symlink_to("../05-people")
+        self.refused("03-projects/people is a link into 05-people")
+
+    def test_a_folder_in_other_letters(self):
+        self.as_0_4()
+        (self.v / "05-people").rename(self.v / "05-People")
+        write(self.v, "05-People/ada.md", NOTE)
+        write(self.v, "03-projects/a.md", NOTE + "[x](../05-People/ada.md) [[05-People/ada]]\n")
+        if not (self.v / "05-people").is_dir():
+            self.skipTest("two different names on this disk")
+        code, _, err = self.layout("plain", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertIn("[x](../people/ada.md) [[people/ada]]", (self.v / "projects/a.md").read_text(encoding="utf-8"))
 
     def test_your_own_names_and_a_folder_in_the_way(self):
         self.as_0_4("layout:\n  people: contacts\n")
@@ -299,6 +463,28 @@ class StoppedAnywhere(unittest.TestCase):
                         self.assertGreater(at, 5, "it was stopped at the renames and the writes")
                         break
                 self.assertTrue(got_through)
+
+    def test_repair_goes_by_what_is_there(self):
+        """Killed after the writes, then a folder was renamed or removed by hand: it is still put back, or refused."""
+        old = {k: v for k, v in tree(self.v).items() if k != LOCK}
+
+        def up():
+            return main("layout", "--to", "plain", "--apply", "--vault", str(self.v))
+        for act in ("renamed", "removed"):
+            with self.subTest(act):
+                (self.v / "08-resources").mkdir(exist_ok=True)
+                self.assertIsNone(self.stopped(6, True, Killed, up))
+                self.assertTrue(kitlib.vault_schema(self.v).unfinished)
+                self.assertIn("[people]", (self.v / NEW).read_text(encoding="utf-8"))
+                if act == "renamed":
+                    (self.v / "people").rename(self.v / "05-people")
+                else:
+                    (self.v / "resources").rmdir()
+                code, _, err = main("upgrade", "--rollback", "--apply", "--vault", str(self.v))
+                self.assertEqual(code, 0, err)
+                self.assertEqual({k: v for k, v in tree(self.v).items() if k != LOCK}, old)
+                self.assertTrue(kitlib.confidential_floor(self.v, "05-people/ada.md"))
+                self.assertTrue((self.v / "08-resources").is_dir())
 
     def test_a_folder_made_meanwhile_is_not_written_over(self):
         plan, _, _ = kitlayout.plan(self.v, "plain")
