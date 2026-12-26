@@ -13,13 +13,16 @@ An error on the way puts everything back. A run that was killed leaves the key i
 `kit.py upgrade --apply` puts the vault back from the saved content and starts again. Nothing else ever
 repairs a vault: reading one writes nothing (#146).
 
-Standard library plus kitlib.
+The kit's own notes in a vault (templates, system notes, views) are brought up to date the same way, by
+comparing three versions: what the kit last wrote, what is there now, and what this kit ships.
 """
 from __future__ import annotations
 
 import base64
 import contextlib
 import datetime as dt
+import functools
+import hashlib
 import json
 import os
 import re
@@ -32,10 +35,16 @@ from dataclasses import dataclass, field
 from pathlib import Path, PurePosixPath
 from typing import Any
 
+import kitgraph
 import kitlib
 
+ROOT = Path(__file__).resolve().parent
+TEMPLATE = ROOT / "vault"
 DATA_REL = ".kit/upgrade"
 RECORD = "record.json"
+# In the lock file while an upgrade runs. Kit 0.4.0 does not know the `upgrading` key, but it refuses a schema
+# number it does not know, and so stays away from a half upgraded vault as well.
+BUSY_SCHEMA = 999_999
 _ID = re.compile(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{8}")
 
 
@@ -74,10 +83,31 @@ class Plan:
     steps: list[Step]
     schema: int                      # the number the lock file gets
     lock_before: State
+    files: dict[str, str] | None = None      # what the kit's own files are recorded as; None: as before
 
     @property
     def changes(self) -> list[Change]:
-        return [c for s in self.steps for c in s.changes]
+        """One change per file: two migrations may touch the same one, the second on what the first left."""
+        merged: dict[str, Change] = {}
+        for c in (c for s in self.steps for c in s.changes):
+            first = merged.get(c.rel)
+            merged[c.rel] = Change(c.rel, first.before if first else c.before, c.after)
+        return [c for c in merged.values() if c.before.data != c.after.data]
+
+
+class View:
+    """The vault as it will be once the steps so far are done. A migration reads through this."""
+
+    def __init__(self, root: Path):
+        self.root, self.pending = root, {}
+
+    def read(self, rel: str) -> State:
+        return self.pending[rel] if rel in self.pending else read_state(self.root, rel)
+
+    def take(self, step: Step | None) -> Step | None:
+        for c in step.changes if step else ():
+            self.pending[c.rel] = c.after
+        return step
 
 
 # ---------------------------------------------------------------- files
@@ -125,7 +155,11 @@ def _write(path: Path, data: bytes, mode: int) -> None:
 
 
 def put(root: Path, rel: str, state: State) -> None:
-    """Make the file what `state` says. The only function here that changes a vault file."""
+    """Make the file what `state` says. The only function that changes a file of the vault itself."""
+    _place(root, rel, state)
+
+
+def _place(root: Path, rel: str, state: State) -> None:
     path = _path(root, rel)
     if os.name == "nt" and path.exists():
         os.chmod(path, stat.S_IWRITE)          # Windows neither replaces nor deletes a read-only file
@@ -274,9 +308,7 @@ def _run(root: Path, changes: list[Change], lock_before: State, lock_after: Call
     rec.save(root)
     done: list[Change] = []
     try:
-        # A vault without a lock file gets one for the time being, at the number it is taken for.
-        marked = _lock_data(lock_before) or {"schema": kitlib.vault_schema(root).number or 1}
-        put(root, kitlib.LOCK_REL, _lock_state({**marked, "upgrading": run}, lock_before.mode))
+        put(root, kitlib.LOCK_REL, _lock_state({**_lock_data(lock_before), "schema": BUSY_SCHEMA, "upgrading": run}, lock_before.mode))
         for c in sorted(changes, key=lambda c: c.after.data is None):
             if read_state(root, c.rel).data != c.before.data:
                 raise Refused(f"{c.rel} changed while this ran; the vault is as it was. Run it again")
@@ -305,8 +337,9 @@ def apply(root: Path, plan: Plan) -> Record:
     def final(run: str) -> State:
         old = _lock_data(plan.lock_before)
         ran = [*(old.get("migrations") or []), *(s.id for s in plan.steps)]
+        files = {} if plan.files is None else {"files": dict(sorted(plan.files.items()))}
         return _lock_state({**old, "schema": plan.schema, "kit": kitlib.KIT_VERSION, "migrations": list(dict.fromkeys(ran)),
-                            "upgrade": run}, plan.lock_before.mode)
+                            **files, "upgrade": run}, plan.lock_before.mode)
     with _only_one(root):
         return _run(root, plan.changes, plan.lock_before, final)
 
@@ -331,7 +364,9 @@ def rollback(root: Path, rec: Record, force: bool = False) -> list[str]:
     root = Path(root).resolve()
     with _only_one(root):
         now = {rel: read_state(root, rel) for rel in [*(c.rel for c in rec.changes), kitlib.LOCK_REL]}
-        edited = [c for c in rec.changes if now[c.rel].data != c.after.data]
+        # A `.kit-new` that is gone was merged and deleted, as asked: no edit to lose.
+        edited = [c for c in rec.changes if now[c.rel].data != c.after.data
+                  and not (c.rel.endswith(NEW_SUFFIX) and now[c.rel].data is None)]
         names = [c.rel for c in edited] + ([kitlib.LOCK_REL] if now[kitlib.LOCK_REL].data != rec.lock_after.data else [])
         if names and not force:
             raise Refused(f"{', '.join(names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
@@ -375,14 +410,14 @@ def migrated_gitignore(text: str) -> str | None:
     return "".join(out)
 
 
-def config_move(root: Path, force: bool = False) -> Step | None:
+def config_move(view: View, force: bool = False) -> Step | None:
     """#135: the kit config from `.kit/config.yml` to the vault root, its bytes unchanged.
 
     With both there, the new one is in force: refused unless `force`, which sets the old one aside. An
     old file with the same bytes as the new one is what an interrupted move of an earlier kit left.
     `notes` says what is left to do by hand.
     """
-    new_rel, old_rel = kitlib.CONFIG_REL, kitlib.LEGACY_CONFIG_REL
+    root, new_rel, old_rel = view.root, kitlib.CONFIG_REL, kitlib.LEGACY_CONFIG_REL
     step = Step("config-at-the-root")
     if kitlib._present(root / old_rel):
         if (root / old_rel).is_symlink() or not (root / old_rel).is_file():
@@ -406,11 +441,11 @@ def config_move(root: Path, force: bool = False) -> Step | None:
             text = f"{old_rel} as {SET_ASIDE}, not deleted: {new_rel} is in force; delete it once you no longer need it"
             step.lines.append((f"set aside {text}", f"would set aside {text}"))
         step.changes.append(Change(old_rel, old, ABSENT))
-    _gitignore(root, step)
+    _old_rules(root, step)
     return step if step.changes or step.notes else None
 
 
-def _gitignore(root: Path, step: Step) -> None:
+def _old_rules(root: Path, step: Step) -> None:
     gi = root / ".gitignore"
     try:
         text = gi.read_bytes().decode("utf-8", errors="replace")
@@ -440,9 +475,239 @@ def _gitignore(root: Path, step: Step) -> None:
     step.lines.append((f"updated {text}", f"would update {text}"))
 
 
+# Written from code, not shipped as `vault/.gitignore`: `copytree` overwrites what it copies, so a
+# template file would replace a user's own .gitignore under `init --force`, and the repository's
+# root .gitignore must stay the rule that ignores the checkout's generated paths (tests/test_release.py).
+# The kit config is not in `.kit/` (#135), so `.kit/` is one rule: `.okf-vault-kit.yaml` at the root
+# reaches every clone with the floors it declares, and doctor warns if a rule ignores it.
+VAULT_GITIGNORE = """\
+# per-machine kit state: graph, bridge audit log, proposals, agent settings
+.kit/
+# Obsidian window layout: changes with every window, conflicts across machines
+.obsidian/workspace*.json
+# Obsidian cache: rebuilt on each machine
+.obsidian/cache
+# plugin settings; some hold credentials (Local REST API's key) - re-include one with !.obsidian/plugins/<id>/data.json
+.obsidian/plugins/*/data.json
+"""
+
+
+def gitignore(view: View, force: bool = False) -> Step | None:
+    """#132: `.kit/` out of git. It holds the graph, the audit log and what `upgrade` saves, all of it vault
+    content. A vault without a .gitignore gets the one `init` writes; an existing one gets that line only,
+    since what else to ignore (a plugin's settings, say) is the user's choice, and `doctor` names it."""
+    step = Step("gitignore-kit-state")
+    if (view.root / ".gitignore").is_symlink():
+        return None                      # not ours to replace; `config_move` and doctor say what is missing
+    before = view.read(".gitignore")
+    if before.data is None:
+        step.changes.append(Change(".gitignore", ABSENT, State(VAULT_GITIGNORE.encode("utf-8"))))
+        text = f".gitignore: keeps `{NEW_KIT_RULE}`, Obsidian's workspace and cache, and plugin settings out of git"
+        step.lines.append((f"wrote {text}", f"would write {text}"))
+        return step
+    try:
+        text = before.data.decode("utf-8")
+    except UnicodeDecodeError:
+        return None
+    rules = [ln.strip() for ln in text.splitlines()]
+    if any(r.strip("/") == ".kit" for r in rules) or any(r.startswith("!") and ".kit" in r for r in rules):
+        return None                      # there, or the user re-includes something in it on purpose
+    eol = "\r\n" if "\r\n" in text else "\n"
+    added = f"{'' if not text or text.endswith(chr(10)) else eol}# per-machine kit state, with copies of notes in it{eol}{NEW_KIT_RULE}{eol}"
+    step.changes.append(Change(".gitignore", before, State((text + added).encode("utf-8"), before.mode)))
+    line = f"`{NEW_KIT_RULE}` to .gitignore: it holds per-machine state with copies of notes in it"
+    step.lines.append((f"added {line}", f"would add {line}"))
+    return step
+
+
 # In order, and never removed: a vault of any age upgrades straight to this kit. Each looks at the vault,
 # not at the list of ids in the lock file, so a vault someone changed by hand is judged as it is.
-MIGRATIONS: tuple[Callable[[Path, bool], Step | None], ...] = (config_move,)
+MIGRATIONS: tuple[Callable[[View, bool], Step | None], ...] = (config_move, gitignore)
+
+
+# ---------------------------------------------------------------- the kit's own files
+
+# The files of the template vault that are the kit's, by the role of their folder. Everything else in it is
+# a start for the user's own notes, or Obsidian's settings, which Obsidian rewrites itself.
+OWN = (("templates", "*.md"), ("system", "*.md"), ("system", "ontology.yml"), ("home", "bases/*.base"))
+OWN_AT_THE_ROOT = ("README.md", "context.jsonld")
+# Every version of these files a release up to 0.4.0 shipped, by `fingerprint`, oldest first. Those releases
+# did not record what they wrote, so this is how an unedited file of theirs is known. It never grows: a later
+# kit records its files. tests/test_managed_files.py builds it again from the release tags.
+HISTORY = ROOT / "config" / "managed-history.json"
+NEW_SUFFIX = ".kit-new"
+_ACTOR = re.compile(rb"by: (human:[^\s,}`<>\"']+)")       # bytes: a handle may be `human:j\xc3\xb6rg`
+
+
+def own_files(template: Path | None = None) -> list[str]:
+    """The kit's own files, as the template vault names them."""
+    template = template or TEMPLATE
+    found = [p.relative_to(template).as_posix() for role, glob in OWN for p in (template / kitlib.ROLES[role]).glob(glob)]
+    return sorted(found + [rel for rel in OWN_AT_THE_ROOT if (template / rel).is_file()])
+
+
+def fingerprint(data: bytes) -> str:
+    """What makes two copies of a kit file the same: not line endings, nor whose handle `init --actor` put in."""
+    return hashlib.sha256(_ACTOR.sub(b"by: human:me", data.replace(b"\r\n", b"\n"))).hexdigest()
+
+
+@functools.cache
+def _history() -> dict[str, list[str]]:
+    try:
+        return json.loads(HISTORY.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}                        # a wheel has neither the template nor this
+
+
+def record_files(root: Path) -> dict[str, str]:
+    """What `init` records after it copied the template: each own file as this kit ships it."""
+    return {rel: fingerprint((TEMPLATE / rel).read_bytes()) for rel in own_files() if (Path(root) / rel).is_file()}
+
+
+def _like(new: bytes, old: bytes | None, actor: bytes) -> bytes:
+    """The kit's version with the vault's handle in it, and the line endings of the file it replaces."""
+    new = new.replace(b"\r\n", b"\n").replace(b"by: human:me", b"by: " + actor)
+    return new.replace(b"\n", b"\r\n") if old and b"\r\n" in old else new
+
+
+def _judge(rel: str, now: State, new: str, recorded: str | None) -> str:
+    """same | update | add | yours | deleted | both, for one file: what the kit last wrote, what is there, and
+    what it would write. Without a record, a version an old release shipped counts as what the kit wrote."""
+    shipped = _history().get(rel, [])
+    if now.data is None:
+        # Never written (it came after the vault's release), or thrown away: only the first is added.
+        return "add" if recorded is None and (not shipped or shipped[0] == "") else "deleted"
+    have = fingerprint(now.data)
+    if have == new:
+        return "same"
+    if have == recorded or (recorded is None and have in shipped):
+        return "update"
+    changed_here = recorded != new if recorded is not None else set(shipped) - {""} != {new}
+    return "both" if changed_here else "yours"
+
+
+def own_files_step(view: View, recorded: dict[str, str] | None) -> tuple[Step | None, dict[str, str] | None]:
+    """Bring the kit's own files up to date, three ways, and say what to record. Nothing of the user's is
+    written over: what both sides changed gets the kit's version beside it."""
+    if not TEMPLATE.is_dir():
+        return None, recorded
+    step = Step("own-files")
+    layout = kitlib.vault_layout(view.root)
+    if renamed := [r for r, name in kitlib.ROLES.items() if layout[r] != name]:
+        # Their links name the numbered folders, so written into this vault they would be broken.
+        step.notes.append(f"the kit's templates and system notes are not updated: this vault has its own folder name for "
+                          f"{', '.join(renamed)}, which their links do not know yet (#113)")
+        return step, recorded
+    states: dict[str, State] = {}
+    for rel in own_files():
+        try:
+            states[rel] = view.read(rel)
+        except Refused as exc:
+            step.notes.append(f"left alone: {exc}")
+    handles = [m.group(1) for s in states.values() if s.data and (m := _ACTOR.search(s.data)) and m.group(1) != b"human:me"]
+    actor = max(sorted(set(handles)), key=handles.count) if handles else b"human:me"
+    files = dict(recorded or {})
+    said: dict[str, list[str]] = {}
+    for rel, now in states.items():
+        ships = (TEMPLATE / rel).read_bytes()
+        new = fingerprint(ships)
+        verdict = _judge(rel, now, new, files.get(rel))
+        after = State(_like(ships, now.data, actor), now.mode)
+        if verdict in ("update", "add"):
+            step.changes.append(Change(rel, now, after))
+        elif verdict == "both":
+            beside = view.read(rel + NEW_SUFFIX)
+            if beside.data is not None and fingerprint(beside.data) not in (new, files.get(rel)):
+                step.notes.append(f"left alone: {rel}{NEW_SUFFIX} was edited; merge it into {rel} and delete it, then upgrade again")
+                continue
+            step.changes.append(Change(rel + NEW_SUFFIX, beside, after))
+        said.setdefault(verdict, []).append(rel)
+        files[rel] = new
+    for verdict, done, todo in (("update", "updated", "would update"), ("add", "added", "would add")):
+        if rels := said.get(verdict):
+            step.lines.append((f"{done} {len(rels)} of the kit's own files: {', '.join(rels)}", f"{todo} {len(rels)} of the kit's own files: {', '.join(rels)}"))
+    if rels := said.get("both"):
+        text = (f"{', '.join(r + NEW_SUFFIX for r in rels)}: you and the kit both changed {'these files' if len(rels) > 1 else 'this file'}; "
+                f"yours stays, take over what you want and delete the {NEW_SUFFIX} file")
+        step.lines.append((f"wrote {text}", f"would write {text}"))
+    if files != (recorded or {}):
+        text = f"the versions of {len(files)} kit files in {kitlib.LOCK_REL}, so that the next upgrade knows which of them you changed"
+        step.lines.append((f"recorded {text}", f"would record {text}"))
+    return (step if step.lines or step.notes else None), files
+
+
+def own_files_state(root: Path) -> str:
+    """doctor's row about the kit's own files: counts, no names. Never raises."""
+    try:
+        view = View(Path(root).resolve())
+        step, _files = own_files_step(view, _lock_data(read_state(view.root, kitlib.LOCK_REL)).get("files"))
+    except (Refused, OSError) as exc:
+        return f"cannot check ({_why(exc)})"
+    if step is None:
+        return "ok — the kit's templates and system notes are up to date, or changed by you"
+    if not step.lines:
+        return "not checked — this vault has its own folder names (#113)" if "folder name" in step.notes[0] else "some left alone (`kit.py upgrade` says why)"
+    return f"{len(step.changes)} to update, `kit.py upgrade` shows them" if step.changes else "ok — `kit.py upgrade` records their versions"
+
+
+# ---------------------------------------------------------------- the result, judged before it is written
+
+_TEXT = {".md", ".yml", ".yaml", ".json", ".jsonld", ".base"}
+
+
+def _findings(root: Path) -> tuple[set[str], set[str]]:
+    reports = [kitlib.validate_okf(root), kitlib.check_links(root), kitlib.check_confidentiality(root), kitlib.check_layout(root),
+               kitgraph.check_ontology_file(root), kitgraph.ontology_report(kitgraph.build_graph(root))]
+    return {e for r in reports for e in r.errors}, {w for r in reports for w in r.warnings}
+
+
+def _copy_for_check(root: Path, to: Path) -> None:
+    """The vault as `validate` sees it: text files whole, every other file as an empty one of its name."""
+    for folder, names, files in os.walk(root):
+        rel = Path(folder).relative_to(root)
+        names[:] = [n for n in names if not (rel == Path(".") and n in (".git", ".kit"))]
+        for n in [n for n in names if (Path(folder) / n).is_symlink()]:
+            names.remove(n)
+            files.append(n)
+        (to / rel).mkdir(exist_ok=True)
+        for n in files:
+            src, dst = Path(folder) / n, to / rel / n
+            with contextlib.suppress(OSError):          # one it cannot read is one `validate` reports on both sides
+                if src.is_symlink():
+                    inside = root in src.resolve().parents
+                    dst.symlink_to(os.readlink(src) if inside else src.resolve(), target_is_directory=src.is_dir())
+                elif src.suffix.lower() in _TEXT:
+                    shutil.copyfile(src, dst)
+                else:
+                    dst.touch()
+    with contextlib.suppress(OSError):
+        old = (root / kitlib.LEGACY_CONFIG_REL).read_bytes()
+        _write_new(to / kitlib.LEGACY_CONFIG_REL, old)
+
+
+def _write_new(path: Path, data: bytes) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_bytes(data)
+
+
+def check(root: Path, plan: Plan) -> tuple[list[str], list[str]]:
+    """(errors, warnings) `validate` would report after this plan and does not report now.
+
+    Made and judged in a private temporary folder: nothing of the vault is touched.
+    """
+    root = Path(root).resolve()
+    if not plan.changes:
+        return [], []
+    with tempfile.TemporaryDirectory(prefix="okf-kit-") as tmp:
+        stage = Path(tmp).resolve() / "vault"
+        _copy_for_check(root, stage)
+        # Both from the copy: a link to a file outside the vault leads nowhere from here, before and after.
+        was_errors, was_warnings = _findings(stage)
+        for c in plan.changes:
+            _place(stage, c.rel, c.after)
+        _place(stage, kitlib.LOCK_REL, _lock_state({"schema": plan.schema}, 0o644))
+        errors, warnings = _findings(stage)
+    return sorted(errors - was_errors), sorted(warnings - was_warnings)
 
 
 def _schema_after(root: Path, changes: list[Change]) -> int:
@@ -455,22 +720,28 @@ def _schema_after(root: Path, changes: list[Change]) -> int:
         return kitlib.schema_needed(Path(tmp))
 
 
-def plan(root: Path, force: bool = False) -> Plan | None:
+def plan(root: Path, force: bool = False, only: Callable | None = None) -> Plan | None:
     """What this vault needs, or None when it needs nothing. Reads only. Raises Refused.
 
-    `force` is `config migrate --force`: set an old config aside that the new one overrides.
+    `only` is one migration on its own, for `config migrate`; `force` is its --force: set an old config aside
+    that the new one overrides.
     """
     root = Path(root).resolve()
     schema = kitlib.vault_schema(root)
     if schema.unknown:
         raise Refused(schema.error or "")
-    steps = [s for m in MIGRATIONS if (s := m(root, force)) is not None]
+    lock = read_state(root, kitlib.LOCK_REL)
+    view = View(root)
+    steps = [s for m in ((only,) if only else MIGRATIONS) if (s := view.take(m(view, force))) is not None]
+    files = None
+    if only is None:
+        recorded = _lock_data(lock).get("files")
+        step, files = own_files_step(view, recorded if isinstance(recorded, dict) else None)
+        steps += [step] if step else []
     needed = _schema_after(root, [c for s in steps for c in s.changes])
     number = max(needed, schema.number or 0) if schema.recorded else needed
     if not schema.recorded or number != schema.number:
         text = (f"{kitlib.LOCK_REL}: schema {number}, so a kit that does not know this vault's formats refuses it; keep it in git, "
                 "and leave writing it to the kit")
         steps.append(Step("schema-number", lines=[(f"wrote {text}", f"would write {text}")]))
-    if not any(s.lines for s in steps):
-        return None if not any(s.notes for s in steps) else Plan(steps, number, read_state(root, kitlib.LOCK_REL))
-    return Plan(steps, number, read_state(root, kitlib.LOCK_REL))
+    return Plan(steps, number, lock, files) if any(s.lines or s.notes for s in steps) else None

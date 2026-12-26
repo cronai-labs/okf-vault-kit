@@ -61,6 +61,7 @@ class _Vault(unittest.TestCase):
 
     def as_0_4(self, config: str = "collection: mine\n") -> None:
         write(self.v, NEW, config)
+        write(self.v, ".gitignore", kitupgrade.VAULT_GITIGNORE)
         write(self.v, LOCK, json.dumps({"schema": 2, "kit": "0.4.0"}))
 
     def upgrade(self, *flags: str) -> tuple[int, str, str]:
@@ -109,6 +110,9 @@ class TheCommand(_Vault):
 
     def test_a_vault_that_needs_nothing_is_left_alone(self):
         self.as_0_4()
+        out = self.upgrade("--apply")[1]
+        self.assertIn("recorded the versions of", out)
+        self.assertNotIn("the kit's own files:", out, "they are this kit's already")
         before = tree(self.v)
         code, out, _ = self.upgrade("--apply")
         self.assertEqual((code, out.split(":")[0]), (0, "nothing to do"))
@@ -214,7 +218,8 @@ class StoppedAnywhere(_Vault):
             if n == at or (n > at and how is Killed):
                 raise how("stopped")
             return real(root, rel, state)
-        with mock.patch.object(kitupgrade, "put", put):
+        # What is judged beforehand writes nothing to the vault, and has its own tests.
+        with mock.patch.object(kitupgrade, "put", put), mock.patch.object(kitupgrade, "check", lambda *_: ([], [])):
             yield
 
     def every_stop(self, how: type[BaseException], act):
@@ -324,6 +329,12 @@ class Unfinished(_Vault):
         with mock.patch.object(kitupgrade, "put", put), contextlib.suppress(Killed):
             self.upgrade("--apply")
         self.assertTrue((self.v / NEW).exists() and (self.v / OLD).exists())
+
+    def test_a_kit_that_does_not_know_the_marker_refuses_it_too(self):
+        """Kit 0.4.0 looks at the schema number only, and knows schemas up to 2."""
+        data = json.loads((self.v / LOCK).read_text(encoding="utf-8"))
+        self.assertGreater(data["schema"], kitlib.SCHEMA_VERSION + 1000)
+        self.assertIn("upgrade --apply", kitlib.vault_schema(self.v).error, "this kit says what it is")
 
     def test_every_command_and_the_bridge_refuse_and_name_the_way_out(self):
         recap = self.v.parent / "r.txt"

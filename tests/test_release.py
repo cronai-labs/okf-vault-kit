@@ -294,6 +294,11 @@ class Workflow(unittest.TestCase):
         self.assertTrue(called <= targets, f"CI calls targets the Makefile lacks: {called - targets}")
         self.assertIn("check", called, "the Makefile claims CI runs `check`; it must")
 
+    def test_the_suite_gets_the_release_tags(self):
+        """Without them tests/test_managed_files.py skips the upgrade of a vault from each release, and says nothing."""
+        checkout = next(s for s in self.jobs["offline"]["steps"] if str(s.get("uses", "")).startswith("actions/checkout@"))
+        self.assertEqual((checkout.get("with") or {}).get("fetch-depth"), 0)
+
     def test_the_secret_scan_fails_closed(self):
         """gitleaks exits 0 when git cannot read the history, and a shallow checkout hides it. (#53)
 

@@ -39,6 +39,7 @@ import json
 import os
 import platform
 import re
+import shlex
 import shutil
 import subprocess
 import sys
@@ -368,6 +369,8 @@ def cmd_doctor(args) -> int:
         else:
             state = f"none — no {kitlib.CONFIG_REL}, so no floors are declared"
         rows.append(("kit config", "-", state))
+        if not schema.error and vault.resolve() != TEMPLATE_VAULT.resolve():
+            rows.append(("kit files", "-", kitupgrade.own_files_state(vault)))
         rep = kitlib.validate_okf(vault)
         # Say when this is the shipped sample. Without it the row is identical for every tester
         # and cannot answer the one question it exists for: is my own vault healthy?
@@ -537,30 +540,13 @@ def _copy_template_config(target: Path) -> None:
     if src.is_file() and not kitlib._present(target / kitlib.CONFIG_REL):
         shutil.copyfile(src, target / kitlib.CONFIG_REL)
 
-# Written from code, not shipped as `vault/.gitignore`: `copytree` overwrites what it copies, so a
-# template file would replace a user's own .gitignore under `init --force`, and the repository's
-# root .gitignore must stay the rule that ignores the checkout's generated paths (tests/test_release.py).
-# The kit config is not in `.kit/` (#135), so `.kit/` is one rule: `.okf-vault-kit.yaml` at the root
-# reaches every clone with the floors it declares, and doctor warns if a rule ignores it.
-VAULT_GITIGNORE = """\
-# per-machine kit state: graph, bridge audit log, proposals, agent settings
-.kit/
-# Obsidian window layout: changes with every window, conflicts across machines
-.obsidian/workspace*.json
-# Obsidian cache: rebuilt on each machine
-.obsidian/cache
-# plugin settings; some hold credentials (Local REST API's key) - re-include one with !.obsidian/plugins/<id>/data.json
-.obsidian/plugins/*/data.json
-"""
-
-
 def _write_vault_gitignore(target: Path) -> None:
     """Give a new vault the ignore file it needs before its first `git add .`; never touch an existing one."""
     gi = target / ".gitignore"
     if gi.exists() or gi.is_symlink():
         print("kept the existing .gitignore — the lines a vault needs are in docs/vault-guide.md (Sync and safety)")
         return
-    gi.write_text(VAULT_GITIGNORE, encoding="utf-8", newline="\n")
+    gi.write_text(kitupgrade.VAULT_GITIGNORE, encoding="utf-8", newline="\n")
     print("wrote .gitignore — keeps .kit/ state, Obsidian's workspace and cache, and plugin settings out of git; "
           f"{kitlib.CONFIG_REL} and {kitlib.LOCK_REL} stay in")
 
@@ -608,6 +594,8 @@ def cmd_init(args) -> int:
     if not schema.recorded:
         # Files --force copies over an older vault do not migrate it, so that vault keeps the schema it had.
         _record_schema(target, kitlib.schema_needed(target) if fresh else schema.number)
+    else:
+        _record_schema(target, schema.number)              # --force wrote every kit file anew
     print(f"vault ready: {target}")
     layout = kitlib.vault_layout(target)
     qmd = None if args.no_qmd else _qmd()
@@ -637,7 +625,9 @@ def cmd_init(args) -> int:
 
 def _record_schema(vault: Path, number: int) -> None:
     """Write the schema number into the vault's lock file (#146); only `init` and a migration do."""
-    kitagent.write_atomic(vault / kitlib.LOCK_REL, kitlib.lock_text(vault, number))
+    data = json.loads(kitlib.lock_text(vault, number))
+    data["files"] = kitupgrade.record_files(vault)         # what the next upgrade compares them with (#141)
+    kitagent.write_atomic(vault / kitlib.LOCK_REL, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
 def _write_kit_config(vault: Path, collection: str) -> None:
@@ -1126,8 +1116,9 @@ def _git_hint(changed: list[str], removed: list[str]) -> str:
 
 def _committable(plan: kitupgrade.Plan) -> tuple[list[str], list[str]]:
     """(files to add, files to drop) of a plan, without what `.kit/` holds: machine state stays out of git."""
-    changed = [c.rel for c in plan.changes if c.after.data is not None and not c.rel.startswith(".kit/")]
-    return [*dict.fromkeys(sorted({kitlib.CONFIG_REL} & set(changed)) + [kitlib.LOCK_REL] + changed)], [
+    changed = [c.rel for c in plan.changes if c.after.data is not None and not c.rel.startswith(".kit/")
+               and not c.rel.endswith(kitupgrade.NEW_SUFFIX)]
+    return [shlex.quote(r) for r in dict.fromkeys(sorted({kitlib.CONFIG_REL} & set(changed)) + [kitlib.LOCK_REL] + changed)], [
         c.rel for c in plan.changes if c.after.data is None]
 
 
@@ -1140,7 +1131,7 @@ def cmd_config_migrate(args) -> int:
     """
     vault = _vault(args.vault, write=args.apply, any_schema=True)
     try:
-        plan = kitupgrade.plan(vault, args.force)
+        plan = kitupgrade.plan(vault, args.force, only=kitupgrade.config_move)
         if plan is None or not any(s.lines for s in plan.steps):
             where = (f"the config is at {kitlib.CONFIG_REL}" if kitlib._present(vault / kitlib.CONFIG_REL)
                      else f"this vault has no {kitlib.CONFIG_REL}")
@@ -1219,6 +1210,13 @@ def _upgrade(vault: Path, args) -> int:
         for line in _say(plan, True) if plan else []:
             print(line)
         return 0
+    errors, warnings = kitupgrade.check(vault, plan)
+    if errors and not args.force:
+        print("\n".join(_say(plan, False)))
+        print(f"`validate` would then report {len(errors)} new error(s):", *(f"  {e}" for e in errors[:10]), sep="\n")
+        return _refuse("nothing was written, since the vault would be worse than before; fix what the errors name, or add --force")
+    for w in warnings[:10]:
+        print(f"new from `validate` after this: {w}")
     if not args.apply:
         print("\n".join(_say(plan, False)))
         if _config_goes(plan):
@@ -2080,7 +2078,8 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--vault")
     p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")
     p.add_argument("--rollback", action="store_true", help="undo the last upgrade instead, on the machine that ran it; a dry run unless --apply is given too")
-    p.add_argument("--force", action="store_true", help="put a file back although it was edited since; the edited version is kept in .kit/upgrade/")
+    p.add_argument("--force", action="store_true", help="upgrade although `validate` would report new errors; with --rollback, put a file back although it was "
+                        "edited since (the edited version is kept in .kit/upgrade/)")
     p.set_defaults(fn=cmd_upgrade)
 
     args = ap.parse_args(argv)

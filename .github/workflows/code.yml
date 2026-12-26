@@ -58,6 +58,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with: { fetch-depth: 0 }      # the release tags: tests/test_managed_files.py upgrades a vault of each
       # No uv cache in any job. It holds kit.py's script environment, which records the absolute
       # path of the runner image's Python, and the cache key does not include the image version:
       # restored on another image, the job failed before a test ran. Evidence and the measured

@@ -35,6 +35,11 @@ managed files, or what `.kit/` holds that is not rebuilt on demand) raises `SCHE
 same release, as a function in `MIGRATIONS` in `kitupgrade.py`: it returns the files to change and touches
 nothing itself, it judges the vault and not a list of what ran before, and it is never removed ([docs/tools.md](docs/tools.md#the-vaults-schema-version-and-one-health-check)).
 
+A test holds a fingerprint of the formats (`test_a_changed_format_needs_a_decision`) and fails when one
+changes, so that this is decided and not overlooked. A new file in `vault/` has to be sorted too: into
+`OWN` in `kitupgrade.py` when an upgrade should keep it up to date. A changed template or system note needs
+nothing: `upgrade` brings it to every vault that did not change it.
+
 ## Commits
 
 [Conventional Commits](https://www.conventionalcommits.org/). Only `feat`, `fix`, `perf` and
