@@ -80,8 +80,9 @@ Findings go into the validate report and, optionally, into `log.md`. This is the
 
 ## Level 4 — serving it to the model (GraphRAG-lite)
 
-This is the level that changes what a small model can do, and it is the reason the three below it
-are worth the effort.
+This is the level a model sees. It is meant for models that are handed their context and cannot go
+and look for themselves. Whether it gives better answers is measured only in part, see
+[What was measured](#what-was-measured).
 
 The bridge registers four graph tools — `graph_context(note)`, `graph_neighbors(note, depth,
 edge_types)`, `graph_path(a, b)` and `graph_query(sql)` — and `kit.py llm ask --graph` assembles
@@ -101,12 +102,33 @@ model is handed them. A context pack, which is literally what it receives:
 ```
 
 Every relation arrives typed and with the other note's own state attached, so "who owns this and
-what is at risk" is a lookup rather than an inference. That matters most exactly where a 2B model
-is weakest: owners, dates, states and the difference between a decided decision and a draft spec.
+what is at risk" is a lookup rather than an inference. The idea behind it: a 2B model is weakest at
+owners, dates, states and the difference between a decided decision and a draft spec.
 
 `kit.py graph pack <note>` prints a pack; `kit.py llm ask --graph --dry-run` prints the whole
 prompt, facts included, without calling the model. The generated OKF `index.md` is a rendered view
 of the same graph.
+
+### What was measured
+
+One trial, on 2026-12-26, for agents that can read and search the files themselves: 20 questions about a
+vault of about 1,000 notes, answered by helpers with file search alone and by helpers that had the graph
+as well, twice each. The answers were fixed and the bar was set before, and the grading was blind.
+
+| | Search alone | Search and graph |
+|---|---|---|
+| Questions that connect notes ("what replaced this", "what can start now"), of 28 answers | 28 right | 27 right |
+| Plain look-ups, of 12 answers | 12 right | 12 right |
+| Text read | 586,000 characters | 598,000 characters |
+
+So for such an agent the graph was no gain. What carried it was the front matter: with fields like
+`supersedes`, `state` and `depends_on` filled in, `grep` is enough to follow a chain of notes. Keeping
+those fields right is worth more than another tool on top of them.
+
+What this does not say: the questions were easy enough that search alone got all of them, so a gain on
+harder ones is possible. It was one vault with careful front matter, one hosted model, and an ontology
+written for that vault. A small local model that only gets a prompt (`kit.py llm ask --graph`) was not
+part of it, and that is the case this level was built for.
 
 ## When to bring in an engine
 
@@ -146,7 +168,7 @@ Resolution order for a reference: markdown link path → wikilink stem → exact
 1. ~~`ontology.yml` + `--ontology` validation~~ done.
 2. ~~`kit.py graph` with JSON + N-Triples + JSON-LD + SQLite~~ done, tested on the sample vault.
 3. ~~Rules and derived facts, surfaced in validate~~ done (a dozen, toggled in `ontology.yml`).
-4. ~~Bridge tools and context packs~~ done — four tools plus `llm ask --graph`. Still open: measure with the qmd bench whether grounded answers actually improve, rather than assuming they do.
+4. ~~Bridge tools and context packs~~ done — four tools plus `llm ask --graph`. For agents that search files themselves a first trial showed no gain ([What was measured](#what-was-measured)). Still open: the same for a small local model through `llm ask --graph`.
 5. `context.jsonld` exists; open: a SPARQL smoke test through Oxigraph over `graph.nt` — the point where the vault is a first-class linked-data artifact.
 6. Open: entity resolution across vaults (two people's vaults naming the same project), and a `graph diff` between two builds for change review.
 
