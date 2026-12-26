@@ -33,7 +33,7 @@ Same vault, same conventions — the lanes only change which templates you reach
 
 | I want to… | Go to |
 |---|---|
-| Capture something quickly | [Inbox](inbox.md) |
+| Capture something quickly | [Inbox](../inbox/README.md): a new note or file in `inbox/` |
 | See what needs attention | [Dashboard](dashboard.md) |
 | See every open task in one place | [Open Actions](open-actions.md) |
 | Brief myself or an AI on what matters now | [Priorities](priorities.md) |

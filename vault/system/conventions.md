@@ -14,7 +14,8 @@ One page. If a rule is not here, it is not a rule.
 
 | Folder | What goes there |
 |---|---|
-| `home/` | Home, dashboard, inbox, priorities, open actions. Maintained, not filed into. |
+| `home/` | Home, dashboard, priorities, open actions. Maintained, not filed into. |
+| `inbox/` | Anything, under any name and without properties, until it is filed. `README.md` in it says how |
 | `journal/` | `daily/YYYY/MM/` (auto, `Ctrl/Cmd + D`), `weekly/`, `monthly/` (`YYYY-MM.md`), `quarterly/` — one folder per period type, so no folder collects every day |
 | `meetings/` | One note per meeting worth remembering. `YYYY-MM-DD-topic.md` |
 | `projects/` | One note per project; `projects.md` holds the one-liners |

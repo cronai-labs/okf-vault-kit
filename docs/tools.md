@@ -96,7 +96,8 @@ layout:
 | `meetings` | where `minutes` and `file_meeting_minutes` file a note |
 | `project_hub`, `decision_hub`, `priorities`, `todo_digest` | single notes; by default `projects.md`, `decision-log.md`, `priorities.md` and `todo-digest.md` in the `projects`, `decisions` and `home` folders |
 | `home`, `projects`, `decisions` | where those four are |
-| `inbox`, `journal`, `areas`, `knowledge`, `resources` | accepted, not used by any command yet; day notes follow `.obsidian/daily-notes.json` |
+| `inbox` | what lies in it needs no front matter and is in no index, graph or hub until it is filed; its `README.md` is a note like any other ([vault-guide.md](vault-guide.md#the-inbox)) |
+| `journal`, `areas`, `knowledge`, `resources` | accepted, not used by any command yet; day notes follow `.obsidian/daily-notes.json` |
 
 The block only tells the kit where things are; it renames nothing. A vault without it behaves as before. An
 unknown role, a pattern, a path out of the vault, a `.` or `_` folder, or one folder for two roles
@@ -229,7 +230,7 @@ It does three things:
   if it is missing, and nothing else.
 - **The kit's own files:** the templates, the notes in the system folder, `ontology.yml`, the Bases
   views, `context.jsonld` and the vault's `README.md`. Your notes, the examples and Obsidian's settings are
-  never touched.
+  never touched. `inbox/README.md` is written if the vault never had it, and is yours from then on.
 
 | One of the kit's own files | What happens |
 |---|---|

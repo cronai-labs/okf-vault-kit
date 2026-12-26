@@ -12,7 +12,7 @@ generated: { by: human:me, at: "{{date:YYYY-MM-DD[T]HH:mm:ssZ}}" }
 
 25 minutes, Friday. Work top to bottom; tick as you go.
 
-- [ ] **Inbox to zero.** Open `home/inbox.md`; each line becomes a task, a note, or nothing.
+- [ ] **Inbox to zero.** Everything in `inbox/` becomes a task, a note or a filed document; its README says where it goes.
 - [ ] **Sweep actions.** Open `home/open-actions.md`; tick, delegate (`state: waiting`), or reschedule. Chase the `Waiting` section of `home/dashboard.md`.
 - [ ] **Projects.** Update `health`, `milestone`, `due` and the update log on each active project. Refresh the one-liners in `projects/projects.md`.
 - [ ] **Decisions.** Anything decided this week gets a note and a row in `decisions/decision-log.md`.

@@ -17,7 +17,10 @@ from pathlib import Path
 from unittest import mock
 
 import kit
+import kitgraph
 import kitlayout
+import kitproviders
+import kitrecon
 import kitupgrade
 from tests.helpers import VAULT, kitlib, temp_vault
 from tests.test_confidential_floor import write
@@ -185,7 +188,7 @@ class TheCommand(_Vault):
         self.assertIn("dry run: nothing written", out)
         self.assertEqual(tree(self.v), before)
         self.assertEqual(self.layout("plain", "--apply")[0], 0)
-        self.assertEqual({p.name for p in self.v.iterdir() if p.is_dir() and not p.name.startswith(".")}, {r for r, numbered in kitlib.ROLES.items() if r != numbered})
+        self.assertEqual({p.name for p in self.v.iterdir() if p.is_dir() and not p.name.startswith(".")}, set(kitlib.ROLES))
         self.assertEqual(kitlib.vault_schema(self.v).number, kitlib.LAYOUT_SCHEMA, "an older kit refuses it")
         self.healthy()
         self.assertIn("nothing to do", self.layout("plain", "--apply")[1])
@@ -603,7 +606,7 @@ class NewVaults(_Vault):
         for rel, (data, _) in tree(v).items():
             if rel != LOCK:
                 self.assertNotRegex(rel + "\n" + data.decode("utf-8", "replace"), self.NUMBER, rel)
-        self.assertEqual({p.name for p in v.iterdir() if p.is_dir() and p.name[0] != "."}, {r for r, n in kitlib.ROLES.items() if r != n})
+        self.assertEqual({p.name for p in v.iterdir() if p.is_dir() and p.name[0] != "."}, set(kitlib.ROLES))
         self.assertEqual(main("validate", "--strict", "--vault", str(v))[0], 0)
         self.assertEqual(main("doctor", "--check", "--vault", str(v))[0], 0)
         self.assertEqual(kitlib.vault_schema(v).number, kitlib.LAYOUT_SCHEMA)
@@ -613,7 +616,7 @@ class NewVaults(_Vault):
     def test_the_template_names_its_folders_so_that_any_name_can_be_put_in(self):
         """`people` is a word as well. In the template a folder is `people/`, or "people" in a setting or a search: only then is
         it renamed. This finds one written any other way, and a word that looks like a folder."""
-        roles = [r for r, n in kitlib.ROLES.items() if n != r]
+        roles = list(kitlib.ROLES)
         odd = {r: f"x{n}x" for n, r in enumerate(roles)}
         there = {v: k for k, v in odd.items()}
         back = re.compile("|".join(there))
@@ -624,8 +627,8 @@ class NewVaults(_Vault):
             self.assertEqual(back.sub(lambda m: there[m.group(0)], now.decode("utf-8")), data.decode("utf-8"), rel)
             self.assertFalse(place.startswith(tuple(f"{r}/" for r in roles)))
             for m in kitupgrade._FOLDER.finditer(text := data.decode("utf-8")):
-                self.assertRegex(text[:m.start()], r"""(?:"folder": "|inFolder\("|path:"|\]\(|\.\./|`|"(?:\w+P|p)ath": "|"template": "|qmd get "|\n\s*")\Z""" if text[m.end()] == "/" else
-                                 r"""(?:"folder": "|inFolder\("|path:")\Z""", f"{rel}: is this {m.group(0)} a folder?")
+                self.assertRegex(text[:m.start()], r"""(?:"folder": "|inFolder\("|path:"|\]\(|\.\./|`|"(?:\w+P|p)ath": "|"template": "|qmd get "|\(|\n\s*")\Z""" if text[m.end()] == "/" else
+                                 r"""(?:"folder": "|inFolder\("|path: ?"|folders: \[")\Z""", f"{rel}: is this {m.group(0)} a folder?")
             for word in re.findall(r"`([^`\n]+)`", data.decode("utf-8")):
                 self.assertNotIn(word, set(roles) - {"people", "system"}, f"{rel}: write `{word}/` for the folder (those two alone are a property and a type)")
         v = temp_vault(odd)
@@ -695,6 +698,96 @@ class NewVaults(_Vault):
         self.assertEqual((v / "ideas/a.md").read_text(encoding="utf-8"), "x")
         self.assertEqual(kitlib.vault_schema(v).number, kitlib.LAYOUT_SCHEMA)
         self.assertTrue(kitlib.vault_layout(v).declared)
+
+
+class TheInbox(_Vault):
+    """Anything may land in the inbox, in any form; it is a note only once it is filed (#113)."""
+    RAW = "call the dentist\n\n- [ ] Kestrel call — me, due 2026-10-01\n[x](nowhere.md) [[nothing]]\n"
+
+    def setUp(self):
+        super().setUp()
+        self.v = self.v.parent / "new"
+        self.assertEqual(main("init", "--target", str(self.v), "--no-qmd")[0], 0)
+
+    def strict(self) -> tuple[int, str]:
+        return main("validate", "--strict", "--vault", str(self.v))[:2]
+
+    def test_init_makes_the_folder_with_its_rules_and_no_raw_note(self):
+        text = (self.v / "inbox/README.md").read_text(encoding="utf-8")
+        meta = kitlib.parse_note(self.v / "inbox/README.md", self.v).frontmatter
+        self.assertEqual((meta["inboxes"], "inbox-readme" in meta["tags"]), ([{"path": "inbox", "kind": "folder"}], True))
+        self.assertFalse((self.v / "Inbox.md").exists() or (self.v / "home/inbox.md").exists())
+        self.assertIn("inbox/README.md", (self.v / "index.md").read_text(encoding="utf-8"), "the rules are a note like any other")
+        write(self.v, "inbox/README.md", text + "\nMINE\n")
+        for argv in (("init", "--target", str(self.v), "--no-qmd", "--force"), ("upgrade", "--apply", "--vault", str(self.v))):
+            self.assertEqual(main(*argv)[0], 0)
+            self.assertIn("MINE", (self.v / "inbox/README.md").read_text(encoding="utf-8"))
+
+    def test_a_raw_inbox_note_on_request(self):
+        v = self.v.parent / "raw"
+        self.assertEqual(main("init", "--target", str(v), "--no-qmd", "--root-inbox")[0], 0)
+        self.assertFalse((v / "Inbox.md").read_text(encoding="utf-8").startswith("---"))
+        self.assertEqual(kitlib.parse_note(v / "inbox/README.md", v).frontmatter["inboxes"][1], {"path": "Inbox.md", "kind": "note"})
+        self.assertNotIn("Inbox.md)", (v / "index.md").read_text(encoding="utf-8"))
+        self.assertEqual(main("validate", "--strict", "--vault", str(v))[0], 0)
+        write(v, "Inbox.md", "- mine\n")
+        self.assertEqual(main("init", "--target", str(v), "--no-qmd", "--root-inbox", "--force")[0], 0)
+        self.assertEqual((v / "Inbox.md").read_text(encoding="utf-8"), "- mine\n")
+
+    def test_a_capture_needs_nothing_and_is_nothing_yet(self):
+        index = kitlib.build_index(self.v)
+        write(self.v, "inbox/IMG 2026.md", self.RAW)
+        write(self.v, "inbox/from phone/p.md", "---\ntype: project\ntitle: Kestrel\nhealth: purple\n---\nx\n")
+        (self.v / "inbox/scan.pdf").write_bytes(b"%PDF\xff")
+        code, out = self.strict()
+        self.assertEqual(code, 0, out)
+        self.assertEqual(kitlib.build_index(self.v), index)
+        self.assertFalse([n.rel for n in kitgraph.graph_notes(self.v) if n.rel.startswith("inbox/") and n.rel != "inbox/README.md"])
+        self.assertFalse([c for c in kitrecon.reconcile(self.v) if "inbox/" in str(c)], "no project before it is filed")
+        self.assertEqual([t.file for t in kitrecon.scan_todos(self.v) if "Kestrel" in t.text], ["inbox/IMG 2026.md"])
+        self.assertEqual([h.file for h in kitproviders.NaiveSearch().query(self.v, "dentist", 5, None)], ["inbox/IMG 2026.md"])
+        self.assertIs(kitlib.confidentiality(self.v, "inbox/from phone/p.md"), False)
+
+    def test_what_hides_a_note_works_in_the_inbox_too(self):
+        write(self.v, "inbox/a.md", "---\nsensitivity: confidential\n---\nx\n")
+        write(self.v, "inbox/b.md", "---\ntitle: [\n---\nx\n")
+        code, out = self.strict()
+        self.assertEqual(code, 1)
+        self.assertRegex(out, r"ERROR +inbox/b\.md: ")
+        self.assertNotIn("inbox/a.md", out)
+        self.assertEqual([kitlib.confidentiality(self.v, f"inbox/{n}.md") for n in "ab"], [True, None], "unreadable fails closed")
+
+    def test_a_note_elsewhere_is_checked_as_before(self):
+        write(self.v, "projects/inbox/x.md", self.RAW)
+        self.assertRegex(self.strict()[1], r"projects/inbox/x\.md: missing YAML frontmatter")
+
+    def test_an_inbox_by_another_name(self):
+        v = self.v.parent / "de"
+        write(v, NEW, "layout:\n  inbox: eingang\n")
+        (v / "eingang").mkdir()
+        self.assertEqual(main("init", "--target", str(v), "--no-qmd", "--force")[0], 0)
+        self.assertFalse((v / "inbox").exists())
+        self.assertEqual(kitlib.parse_note(v / "eingang/README.md", v).frontmatter["inboxes"][0]["path"], "eingang")
+        write(v, "eingang/x.md", self.RAW)
+        self.assertEqual(kitlib.validate_okf(v).errors, [])
+
+    def test_an_older_vault_gets_the_folder_and_keeps_its_own_rules(self):
+        old = temp_vault(kitlib.ROLES)
+        self.addCleanup(shutil.rmtree, old.parent, ignore_errors=True)
+        shutil.rmtree(old / "inbox")
+        write(old, "Inbox.md", "- mine\n")
+        code, out, err = main("upgrade", "--apply", "--vault", str(old))
+        self.assertEqual(code, 0, err)
+        self.assertTrue((old / "inbox/README.md").is_file(), out)
+        self.assertEqual((old / "Inbox.md").read_text(encoding="utf-8"), "- mine\n")
+        shutil.rmtree(old / "inbox")
+        self.assertIn("nothing to do", main("upgrade", "--vault", str(old))[1], "thrown away stays away")
+        own = temp_vault(kitlib.ROLES)
+        self.addCleanup(shutil.rmtree, own.parent, ignore_errors=True)
+        write(own, "inbox/README.md", "---\ntype: system\ntitle: Eingang\ndescription: D.\n---\nmine\n")
+        before = (own / "inbox/README.md").read_bytes()
+        self.assertEqual(main("upgrade", "--apply", "--vault", str(own))[0], 0)
+        self.assertEqual({p.name: p.read_bytes() for p in (own / "inbox").iterdir()}, {"README.md": before}, "nothing beside it either")
 
 
 class StoppedAnywhere(unittest.TestCase):

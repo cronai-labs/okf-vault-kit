@@ -547,13 +547,13 @@ def _init_names(target: Path, asked: str | None) -> dict[str, str]:
     """{role: the folder it gets in `target`}. A new vault gets the plain names unless asked otherwise. One that has some of
     the folders keeps their names, and gets the missing ones in the same manner."""
     layout, numbers = kitlib.vault_layout(target), {role: n for role, n in kitlib.ROLES.items() if n != role}
-    there = {role for role in numbers if role in layout.declared or (target / layout[role]).is_dir()}
-    if asked and (other := sorted(layout[r] for r in there if layout[r] != (numbers[r] if asked == "numbered" else r))):
+    there = {role for role in kitlib.ROLES if role in layout.declared or (target / layout[role]).is_dir()}
+    if asked and (other := sorted(layout[r] for r in there & numbers.keys() if layout[r] != (numbers[r] if asked == "numbered" else r))):
         sys.exit(f"refused: this vault has {', '.join(other[:3])}{' and more' if len(other) > 3 else ''} already; `kit.py layout --to {asked}` "
                  "renames its folders — nothing was written")
-    numbered = asked == "numbered" or (not asked and any(layout[r] == numbers[r] for r in there))
+    numbered = asked == "numbered" or (not asked and any(layout[r] == numbers[r] for r in there & numbers.keys()))
     own = kitupgrade.folder_names(layout)                # without a name the template's links could not follow
-    return {role: own[role] if role in there and role in own else n if numbered else role for role, n in numbers.items()}
+    return {role: own[role] if role in there and role in own else n if numbered else role for role, n in kitlib.ROLES.items()}
 
 
 def _copy_template(target: Path, names: dict[str, str]) -> None:
@@ -567,6 +567,16 @@ def _copy_template(target: Path, names: dict[str, str]) -> None:
         for name in (f for f in files if f not in left_out):
             rel, data = kitupgrade.shipped((here / name).as_posix(), names, TEMPLATE_VAULT)
             (target / rel).write_bytes(data)
+
+
+def _write_root_inbox(target: Path, inbox: str) -> None:
+    """The raw `Inbox.md`, for a tool that appends lines to a note at a fixed path, and its line in the inbox's README."""
+    note, readme = target / "Inbox.md", target / inbox / "README.md"
+    if not kitlib._present(note):
+        note.write_text("# Inbox\n\nCapture first, sort later. Raw on purpose: no frontmatter, no index entry.\n", encoding="utf-8", newline="\n")
+    text = kitlib.read_text(readme) or ""
+    if "  # - {path: Inbox.md, kind: note}" in text:
+        readme.write_text(text.replace("  # - {path: Inbox.md, kind: note}", "  - {path: Inbox.md, kind: note}"), encoding="utf-8", newline="\n")
 
 
 def _write_vault_gitignore(target: Path) -> None:
@@ -593,8 +603,14 @@ def cmd_init(args) -> int:
     if schema.error:
         sys.exit(f"refused: {schema.error} — nothing was written")
     names = _init_names(target, args.layout)
+    kept = target / names["inbox"] / "README.md"                 # the user's rules for the inbox, which --force leaves alone
+    rules = kept.read_bytes() if kept.is_file() else None
     _copy_template(target, names)
+    if rules is not None:
+        kept.write_bytes(rules)
     _copy_template_config(target)
+    if args.root_inbox:
+        _write_root_inbox(target, names["inbox"])
     _write_vault_gitignore(target)
     actor = args.actor
     if actor:
@@ -2066,6 +2082,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("init", help="create a personal vault from the template")
     p.add_argument("--target", required=True); p.add_argument("--actor", help="human:<handle> — replaces human:me in the copied vault")
     p.add_argument("--collection", help="qmd collection name (default: derived from the vault path, so two vaults do not share one index)"); p.add_argument("--no-qmd", action="store_true"); p.add_argument("--force", action="store_true")
+    p.add_argument("--root-inbox", action="store_true", help="also write a raw Inbox.md at the root, for a tool that appends lines to a note at a fixed path")
     p.add_argument("--layout", choices=kitlayout.TARGETS, help="folder names: plain (the default for a new vault) or numbered (a number in front, for a fixed order in every file list)")
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("index", help="regenerate index.md"); p.add_argument("--vault"); p.set_defaults(fn=cmd_index)

@@ -1,7 +1,7 @@
 ---
 type: system
 title: AI Workflows
-description: How the vault, the local search index and a local LLM work together — the five workflows, the prompts, and the rules.
+description: How the vault, the local search index and a local LLM work together — the six workflows, the prompts, and the rules.
 tags: [system, ai]
 sensitivity: internal
 ---
@@ -20,7 +20,7 @@ Setup lives in the kit's `docs/local-llm.md`. This page is the *how to use it*.
 
 A model only knows what it is given. Attach the briefing pack (Priorities, Projects, Decision Log) or let it search through qmd. Small models (2B) are good at retrieval-grounded summarising and drafting; they are **not** reliable for arithmetic, dates, or anything they have to know from memory. Treat every output as a draft and every claim as unverified until you see the source note.
 
-## The five workflows
+## The six workflows
 
 **1. Morning briefing.** *Attach* `home/priorities.md`, `projects/projects.md`, `decisions/decision-log.md`.
 > Using only the attached files, give me a five-bullet briefing for today: what is due, what is at risk, what I am waiting on, and one thing I should decide this week. Quote the file each bullet comes from.
@@ -36,6 +36,9 @@ A model only knows what it is given. Attach the briefing pack (Priorities, Proje
 
 **5. Knowledge upkeep.**
 > List every knowledge note whose `stale_after` is in the past or whose `status` is `draft`. For each, propose in one line what to check before it can be marked `stable` and `verified`.
+
+**6. Empty the inbox.** *With an agent that can read files and move them; the rules are in `inbox/README.md`.*
+> Read `inbox/README.md`, then go through everything else in `inbox/`. For each item say what it is, where it goes and under which name, and which dates or amounts go into which note. Change nothing until I agree. List what you are unsure about, and never propose to delete something without asking.
 
 ## Working with the tools from a terminal
 

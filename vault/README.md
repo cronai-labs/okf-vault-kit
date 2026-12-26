@@ -22,7 +22,8 @@ The kit that ships this vault — search tooling (qmd), the Obsidian CLI, a loca
 
 | Folder | Purpose |
 |---|---|
-| `home/` | Home, live dashboard, inbox, priorities, open actions |
+| `home/` | Home, live dashboard, priorities, open actions |
+| `inbox/` | Quick captures and files of any kind, until you file them; its README holds the rules |
 | `journal/` | Daily notes (auto-filed by year/month), weekly, monthly and quarterly reviews |
 | `meetings/` | One note per meeting worth remembering |
 | `projects/` | One note per project or initiative |

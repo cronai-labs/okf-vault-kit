@@ -735,6 +735,9 @@ MIGRATIONS: tuple[Callable[[View, bool], Step | None], ...] = (config_move, giti
 # a start for the user's own notes, or Obsidian's settings, which Obsidian rewrites itself.
 OWN = (("templates", "*.md"), ("system", "*.md"), ("system", "ontology.yml"), ("home", "bases/*.base"))
 OWN_AT_THE_ROOT = ("README.md", "context.jsonld")
+# Written once, when it is not there, and the user's from then on: the inbox's rules are theirs to fill in, and a second
+# version beside it would lie in the inbox like something to file.
+ONCE = ("inbox/README.md",)
 # Every version of these files a release up to 0.4.0 shipped, by `fingerprint`, oldest first. Those releases
 # did not record what they wrote, so this is how an unedited file of theirs is known. It never grows: a later
 # kit records its files. tests/test_managed_files.py builds it again from the release tags.
@@ -747,7 +750,7 @@ def own_files(template: Path | None = None) -> list[str]:
     """The kit's own files, as the template vault names them."""
     template = template or TEMPLATE
     found = [p.relative_to(template).as_posix() for role, glob in OWN for p in (template / role).glob(glob)]
-    return sorted(found + [rel for rel in OWN_AT_THE_ROOT if (template / rel).is_file()])
+    return sorted(found + [rel for rel in OWN_AT_THE_ROOT + ONCE if (template / rel).is_file()])
 
 
 def fingerprint(data: bytes) -> str:
@@ -766,14 +769,14 @@ def _history() -> dict[str, list[str]]:
 # The template has the plain names, and every other set is written from it: 05-people, contacts. `people` is a word as well,
 # so the template names a folder only in a form that is nothing else: with the slash after it, at the start of a path or
 # after `../`, or alone in double quotes, as Obsidian's settings and searches have it. tests/test_managed_files.py holds it to that.
-_FOLDER = re.compile(r"(?<![\w-])(?<![\w)*]/)(?:{0})(?=/)|(?<=\")(?:{0})(?=\"(?!\s*:))".format("|".join(r for r, n in kitlib.ROLES.items() if n != r)))
+_FOLDER = re.compile(r"(?<![\w-])(?<![\w)*]/)(?:{0})(?=/)|(?<=\")(?:{0})(?=\"(?!\s*:))".format("|".join(kitlib.ROLES)))
 _SIMPLE_NAME = re.compile(r"\w[\w.-]*")
 
 
 def folder_names(paths: Any) -> dict[str, str]:
     """{role: this vault's folder}, from a layout, without those the template cannot be written for: in a name with a space or
     a folder below another one, its links would lead nowhere."""
-    return {role: paths[role] for role, n in kitlib.ROLES.items() if n != role and _SIMPLE_NAME.fullmatch(paths[role])}
+    return {role: paths[role] for role in kitlib.ROLES if _SIMPLE_NAME.fullmatch(paths[role])}
 
 
 def in_names(text: str, names: Any) -> str | None:
@@ -877,7 +880,7 @@ def own_files_step(view: View, recorded: dict[str, str] | None) -> tuple[Step | 
     for rel, now in states.items():
         place, ships = ships_[rel]
         new = fingerprint(ships)
-        verdict = _judge(rel, now, new, files.get(rel))
+        verdict = "yours" if rel in ONCE and now.data is not None else _judge(rel, now, new, files.get(rel))
         after = State(_like(ships, now.data, actor), now.mode)
         if verdict in ("update", "add"):
             step.changes.append(Change(place, now, after))
