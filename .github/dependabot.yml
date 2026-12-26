@@ -13,7 +13,7 @@ updates:
       actions:
         patterns: ["*"]
         update-types: ["minor", "patch"]
-  - package-ecosystem: pip
+  - package-ecosystem: uv      # not pip: the versions are pinned in uv.lock (#161)
     directory: /
     schedule: { interval: weekly }
     commit-message: { prefix: "build", include: "scope" }   # titles read `build(deps): …`
