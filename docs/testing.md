@@ -5,6 +5,7 @@ The suite is plain `unittest` (runs with `pytest` too). Offline tests always run
 ```bash
 uv run --with 'mcp>=2,<3' kit.py test           # everything, verbose (the SDK enables the real MCP session test)
 uv run kit.py test -p "test_bridge.py"          # one module
+uv run --with 'mcp>=2,<3' kit.py test --jobs 4  # four test files at a time, each in its own process; what `make test` and CI do
 python -m pytest tests -q                       # if you prefer pytest (needs pyyaml and pytest-timeout installed)
 ```
 
