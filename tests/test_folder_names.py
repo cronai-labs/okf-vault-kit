@@ -58,6 +58,30 @@ class Rewriting(unittest.TestCase):
         self.assertEqual(kitlayout.in_strings('{"folder": "90-templates", "t": "90-templates/d.md", "n": "my 90-templates"}', MOVES),
                          '{"folder": "templates", "t": "templates/d.md", "n": "my 90-templates"}')
 
+    def test_a_plain_name_is_a_folder_only_where_a_path_is_meant(self):
+        """`people` and `projects` are also words, columns and collections: on the way back those stay."""
+        back = {new: old for old, new in MOVES.items()}
+        for old, new in (
+            ('```query\npath:"people" -path:projects/x people "projects"\n```', '```query\npath:"05-people" -path:03-projects/x people "projects"\n```'),
+            ('```dataview\nTABLE projects, people AS "people" FROM "people" OR "projects/x"\nWHERE type = "projects" AND file.folder = "people"\n```',
+             '```dataview\nTABLE projects, people AS "people" FROM "05-people" OR "03-projects/x"\nWHERE type = "projects" AND file.folder = "05-people"\n```'),
+            ("```tasks\npath includes people\nfolder does not include projects/x\ndescription includes projects\n```",
+             "```tasks\npath includes 05-people\nfolder does not include 03-projects/x\ndescription includes projects\n```"),
+            ("[[people/ada|people]] people [x](/projects/p.md)", "[[05-people/ada|people]] people [x](/03-projects/p.md)"),
+        ):
+            with self.subTest(old):
+                self.assertEqual(kitlayout.in_note(old, "a.md", back), new)
+        for old, new in (
+            ('- type == "projects"\n- file.inFolder("projects/x")\n- file.inFolder("people")', '- type == "projects"\n- file.inFolder("03-projects/x")\n- file.inFolder("05-people")'),
+            ('{"title": "projects", "path": "projects/a.md"}', '{"title": "projects", "path": "03-projects/a.md"}'),
+            ('{"folder":"templates"}', '{"folder":"90-templates"}'),
+            ('{"type":"text","text":"people/process"}', '{"type":"text","text":"people/process"}'),
+            ('{"userIgnoreFilters": [\n  "people/",\n  "drafts/",\n  "templates/"\n], "x": ["people/"]}',
+             '{"userIgnoreFilters": [\n  "05-people/",\n  "drafts/",\n  "90-templates/"\n], "x": ["people/"]}'),
+        ):
+            with self.subTest(old):
+                self.assertEqual(kitlayout.in_strings(old, back), new)
+
     def test_line_endings_stay(self):
         self.assertEqual(self.note("a\r\n[x](../05-people/a.md)\r\n```query\r\npath:\"05-people\"\r\n```\r\n"),
                          "a\r\n[x](../people/a.md)\r\n```query\r\npath:\"people\"\r\n```\r\n")
@@ -133,6 +157,24 @@ class TheCommand(_Vault):
         for rel in ("people/x.md", "projects/secret/a.md"):
             self.assertTrue(kitlib.confidential_floor(self.v, rel), rel)
         self.assertFalse(kitlib.confidential_floor(self.v, "projects/projects.md"))
+
+    def test_back_to_numbers_leaves_the_rest_of_the_config_alone(self):
+        self.as_0_4("# people we know\nconfidentiality:\n  confidential_folders:\n    - 05-people   # people, all of it\n    - '03-projects/secret'\ncollection: projects\n")
+        write(self.v, "03-projects/secret/a.md", NOTE)
+        before = (self.v / NEW).read_text(encoding="utf-8")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        code, _, err = self.layout("numbered", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.v / NEW).read_text(encoding="utf-8").startswith(before))
+        for rel in ("05-people/x.md", "03-projects/secret/a.md"):
+            self.assertTrue(kitlib.confidential_floor(self.v, rel), rel)
+
+    def test_a_word_in_an_old_finding_is_not_a_new_error(self):
+        self.as_0_4()
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        plan, _, _ = kitlayout.plan(self.v, "numbered")
+        with mock.patch.object(kitupgrade, "_findings", lambda _root: ({"a.md: unknown type people"}, set())):
+            self.assertEqual(kitupgrade.check(self.v, plan), ([], []))
 
     def test_a_rule_that_would_be_lost_stops_it(self):
         self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")

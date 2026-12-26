@@ -26,6 +26,12 @@ OBSIDIAN = ("app.json", "bookmarks.json", "daily-notes.json", "templates.json")
 _FENCE = re.compile(r"^(?P<mark>`{3,}|~{3,})[ \t]*(?P<lang>[\w-]*)[^\n]*\n(?P<body>.*?)(?:^(?P=mark)[`~]*[ \t]*$|\Z)", re.DOTALL | re.MULTILINE)
 _SPAN = re.compile(r"(`+)(?!`).+?(?<!`)\1(?!`)", re.DOTALL)
 _QUERIES = {"query", "dataview", "tasks", "base", "bases"}      # fenced blocks Obsidian runs, whose paths are live
+# What stands before a path in a search, a query, a view or Obsidian's settings. Needed for the plain names only.
+_PATH = (r"\bpath:\s*[\"']?|\b(?:path|folder)[ \t]+(?:does not include|includes?)[ \t]+[\"']?|\binFolder\(\s*[\"']"
+         r"|\bfile\.(?:folder|path)\s*(?:[=!]=?|,)\s*[\"']"
+         r"|\"(?:path|file|folder|template|newFileFolderPath|attachmentFolderPath)\"\s*:\s*\"")
+_FROM = re.compile(r"\bFROM\b.*?(?=\b(?:WHERE|SORT|GROUP|FLATTEN|LIMIT)\b|\Z)", re.DOTALL | re.IGNORECASE)    # Dataview's folders
+_IGNORED = re.compile(r"\"userIgnoreFilters\"\s*:\s*\[[^\]]*\]")
 _INLINE = re.compile(r"(\]\()(<[^<>\n]*>|[^)\s]+)")
 _DEFINITION = re.compile(r"^( {0,3}\[[^\]\n]+\]:[ \t]+)(<[^<>\n]*>|\S+)", re.MULTILINE)
 _WIKI = re.compile(r"(\[\[)([^\]|#\n]+)")
@@ -62,14 +68,45 @@ def _first(moves: dict[str, str]) -> str:
     return "|".join(re.escape(k) for k in moves)
 
 
+def _words(moves: dict[str, str]) -> bool:
+    """Are the names to replace plain ones? `people` is also a word, a tag or a property; `05-people` is only a folder."""
+    return not any(name[0].isdigit() for name in moves)
+
+
+def _where_a_path_is_meant(text: str, moves: dict[str, str]) -> str:
+    return re.sub(rf"({_PATH})({_first(moves)})(?=[/\"'\s)\],]|$)", lambda m: m.group(1) + moves[m.group(2)], text, flags=re.MULTILINE)
+
+
 def in_query(text: str, moves: dict[str, str]) -> str:
     """A search, a filter or a query: each old name that starts a path."""
-    return re.sub(rf"(?<![\w/.-])({_first(moves)})(?=[/\"'\s)\],]|$)", lambda m: moves[m.group(1)], text, flags=re.MULTILINE)
+    if not _words(moves):
+        return re.sub(rf"(?<![\w/.-])({_first(moves)})(?=[/\"'\s)\],]|$)", lambda m: moves[m.group(1)], text, flags=re.MULTILINE)
+    return _FROM.sub(lambda f: _quoted(f.group(0), moves), _where_a_path_is_meant(text, moves))
 
 
 def in_strings(text: str, moves: dict[str, str]) -> str:
     """JSON, .base and .canvas files: quoted strings that are a path from the vault's root."""
+    if not _words(moves):
+        return _quoted(text, moves)
+    return _IGNORED.sub(lambda m: _quoted(m.group(0), moves), _where_a_path_is_meant(text, moves))
+
+
+def _quoted(text: str, moves: dict[str, str]) -> str:
     return re.sub(rf"([\"'])({_first(moves)})(?=/|\1)", lambda m: m.group(1) + moves[m.group(2)], text)
+
+
+def _in_rules(text: str, moves: dict[str, str]) -> str:
+    """The entries of the config's `confidentiality:` block, without its comments."""
+    entry = re.compile(rf"(?<![\w/.*-])({_first(moves)})(?=[/\"'\s\],]|$)")
+    out, inside = [], False
+    for line in text.splitlines(keepends=True):
+        if re.match(r"[^\s#]", line):
+            inside = re.match(r"confidentiality\s*:", line) is not None
+        if inside:
+            at = m.start() if (m := re.search(r"(?:^|\s)#", line)) else len(line)
+            line = entry.sub(lambda m: moves[m.group(1)], line[:at]) + line[at:]
+        out.append(line)
+    return "".join(out)
 
 
 def _destination(raw: str, folder: list[str], moves: dict[str, str]) -> str:
@@ -122,7 +159,7 @@ def in_note(text: str, rel: str, moves: dict[str, str]) -> str:
 def in_config(text: str, moves: dict[str, str], layout: dict[str, str]) -> str:
     """The kit config: its confidentiality rules, and the `layout:` block set to `layout`. Comments and
     everything else stay. `plan` proves the result by reading it back."""
-    text = in_query(text, moves)
+    text = (_in_rules if _words(moves) else in_query)(text, moves)
     eol = "\r\n" if "\r\n" in text else "\n"
     lines = text.splitlines(keepends=True)
     if lines and not lines[-1].endswith("\n"):
@@ -186,7 +223,8 @@ def plan(root: Path, to: str) -> tuple[Plan | None, list[str], list[tuple[str, i
         return None, notes, []
     step = Step(f"folders-{to}")
     left: list[tuple[str, int, str]] = []
-    old_name = re.compile(rf"(?<![\w-])(?:{_first(moves)})(?![\w-])")
+    names = _first(moves)
+    old_name = re.compile(rf"(?<![\w-])(?:{names})/|([\"'])(?:{names})\1" if _words(moves) else rf"(?<![\w-])(?:{names})(?![\w-])")
     for rel in _files(root):
         if rel in (kitlib.CONFIG_REL, kitlib.LOCK_REL):
             continue

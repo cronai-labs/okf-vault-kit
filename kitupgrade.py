@@ -776,10 +776,17 @@ def check(root: Path, plan: Plan) -> tuple[list[str], list[str]]:
                           f"a rule in {kitlib.CONFIG_REL} names a folder in a way the kit cannot follow. Nothing was written; rewrite that rule "
                           "so that it holds for both names, then run this again")
         errors, warnings = _findings(stage)
-    if names:
-        old = re.compile(rf"(?<![\w-])({'|'.join(re.escape(n) for n in names)})(?![\w-])")
-        was_errors, was_warnings = ({old.sub(lambda m: names[m.group(1)], f) for f in found} for found in (was_errors, was_warnings))
-    return sorted(errors - was_errors), sorted(warnings - was_warnings)
+    if not names:
+        return sorted(errors - was_errors), sorted(warnings - was_warnings)
+    old = re.compile(rf"(?<![\w-])({'|'.join(re.escape(n) for n in names)})(?![\w-])")
+
+    def new(now: set[str], was: set[str]) -> list[str]:
+        """Both sides with the new names: a plain one is also a word, which a message may hold before and after."""
+        def renamed(finding: str) -> str:
+            return old.sub(lambda m: names[m.group(1)], finding)
+        known = {renamed(f) for f in was}
+        return sorted(f for f in now if renamed(f) not in known)
+    return new(errors, was_errors), new(warnings, was_warnings)
 
 
 def _schema_after(root: Path, changes: list[Change]) -> int:

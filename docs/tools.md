@@ -169,6 +169,8 @@ bridge and commit your own changes first.
 - **Rewritten:** links and embeds, searches and views (`query`, `dataview`, `tasks` and `base` blocks,
   `.base` files), canvases, Obsidian's daily-notes, templates, bookmarks and app settings, and the kit
   config with its confidentiality rules and a `layout:` block.
+- **Going back to numbers:** `people` is also an ordinary word, so a plain name is replaced only where a
+  path is meant, as in `path:`, `FROM` or `inFolder()`. A column or collection called `projects` stays.
 - **Listed, not rewritten:** every other line that names an old folder, such as prose, code, scripts and
   plugin settings. `--all` shows all of them. Folders that start with `_` belong to a tool and are left out.
 - **Confidential stays confidential.** Before anything is written, the kit checks on a copy that the
