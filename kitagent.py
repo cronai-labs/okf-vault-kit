@@ -5,7 +5,8 @@ Two layers, both pure functions of the vault so the CLI, `--check` and `doctor` 
   policy_export   every path the shared predicate (`kitlib.confidentiality`) hides, in the vault's own
                   spelling: the declared folders, the declared path rules, and each other file judged
                   confidential (marked in its frontmatter, matched by a path rule, or unreadable). Nothing
-                  here decides confidentiality; it only walks the tree and asks the predicate.
+                  here decides confidentiality; it only walks the tree and asks the predicate. It also
+                  names the open folders and says what holds for a path it does not name (#174).
   claude_code_*   Claude Code's `permissions.deny` `Read(...)` rules and `sandbox.filesystem.denyRead`
                   entries for that export, merged into the vault's `.claude/settings.json`. Which entries
                   the kit added is recorded in a manifest in `.kit/`, not in settings.json, so an
@@ -37,7 +38,9 @@ from typing import Any
 
 import kitlib
 
-EXPORT_VERSION = 1
+# Raised when a reader of the old version would misread the new one (docs/security.md lists the keys).
+# 2 (#174): `root`, `default`, `open_folders`, `write_protected`.
+EXPORT_VERSION = 2
 SETTINGS_REL = ".claude/settings.json"
 LOCAL_SETTINGS_REL = ".claude/settings.local.json"
 MANIFEST_DIR = ".kit/agent-settings"
@@ -87,6 +90,12 @@ EDIT_PROTECTED = (f"Edit(./{kitlib.CONFIG_REL})", f"Edit(./{kitlib.LOCK_REL})", 
 # refuse the vault or hide all of it.
 KIT_READS = (kitlib.CONFIG_REL, kitlib.LOCK_REL)
 DENY_WRITE = [f"./{rel}" for rel in WRITE_PROTECTED]
+# The same for any other agent, as the export names it: also the settings themselves (EDIT_CLAUDE), and
+# `.git`, whose hooks run outside an agent's fence and whose history is the way back.
+EXPORT_WRITE_PROTECTED = (*WRITE_PROTECTED, ".claude", ".git")
+# Never offered as open in the export, declared or not: what lands there later may be confidential. A
+# trashed note keeps the verdict of its origin; the others hold history and machine state.
+NEVER_OPENED = (".trash", ".git", KIT_STATE, ".claude")
 ROOT_DENY_READ = ("./", "./*")       # the vault, for macOS and for Linux (see claude_code_plan)
 # The guard itself. Standard library only, and old-Python safe (no walrus, no removeprefix): it runs
 # under whatever `python3` is on PATH. `__DATA__` becomes a string literal holding the JSON of the
@@ -247,8 +256,22 @@ def _on_disk(root: Path, declared: str) -> list[str]:
     return found
 
 
+def _open_folder(root: Path, declared: str) -> dict[str, Any]:
+    """One declared open folder: `on_disk` holds the spellings a program may open whole. Empty when the
+    folder is missing, is or lies below a link (what counts is where the link lands), or is NEVER_OPENED."""
+    # `_on_disk` gives the declared spelling back when it finds none, so each is checked: a folder, and
+    # where it says it is (a Windows junction is no symlink, but it resolves elsewhere too).
+    base = os.path.realpath(root)
+    real = [f for f in _on_disk(root, declared) if (root / f).is_dir() and not _in_open(f, NEVER_OPENED)
+            and os.path.realpath(root / f) == os.path.join(base, *f.split("/"))]
+    return {"path": declared, "on_disk": real, "missing": not kitlib._folder_exists(root, declared)}
+
+
 def policy_export(root: Path) -> dict[str, Any]:
     """What is confidential in this vault, as the vault spells it. Raises kitlib.PolicyConfigError.
+
+    `default` is what holds for a path nothing else here names: "confidential" once open folders are
+    declared, for files added later too, else "open" (#174).
 
     `confidential_files` holds every file under the vault, `.git` and AGENT_OWN aside, that `kitlib.confidentiality`
     does not clear and that no listed folder already covers: a note's own `sensitivity`, a path rule,
@@ -258,7 +281,8 @@ def policy_export(root: Path) -> dict[str, Any]:
 
     Symlinked folders are followed, since an agent reads through them; a folder that lands in a declared
     folder once links are resolved (a link into it, or a folder below a link to its parent) is listed
-    whole with a trailing `/`, and so is a link back up its own path (a cycle), which is not followed again.
+    whole with a trailing `/`, and so is a link back up its own path (a cycle), which is not followed again,
+    and a link in an open folder that lands outside the open folders.
     """
     root = Path(root).resolve()
     policy = kitlib.confidentiality_policy(root)
@@ -304,6 +328,11 @@ def policy_export(root: Path) -> dict[str, Any]:
             if not inner.startswith("../") and inner != ".." and policy.in_folder(inner):
                 files.append(rel + "/")           # reached through a link into a declared folder: denied whole
                 continue
+            if policy.open_folders and _in_open(rel, policy.open_folders) and not _in_open(inner, policy.open_folders):
+                # A link in an open folder that lands outside all of them opens nothing, and a file added
+                # there later is confidential too, so the folder is named and not today's files (#174).
+                files.append(rel + "/")
+                continue
             chains[full] = (*chain, real)
             keep.append(d)
         dirnames[:] = keep
@@ -320,10 +349,14 @@ def policy_export(root: Path) -> dict[str, Any]:
     return {
         "version": EXPORT_VERSION,
         "source": kitlib.CONFIG_REL,
+        "root": root.as_posix(),
+        "default": "confidential" if policy.open_folders else "open",
+        "open_folders": [_open_folder(root, d) for d in sorted(policy.declared_open_folders)],
         "confidential_folders": folders,
         "confidential_paths": sorted(set(policy.declared_paths)),
         "confidential_files": sorted(set(files)),
         "unreadable": sorted(set(unreadable)),
+        "write_protected": sorted(EXPORT_WRITE_PROTECTED),
     }
 
 

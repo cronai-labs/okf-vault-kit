@@ -10,6 +10,7 @@ import os
 import shutil
 import subprocess
 import sys
+import unicodedata
 import unittest
 from pathlib import Path
 
@@ -21,6 +22,7 @@ from tests.test_confidential_floor import (
     HARRIER_REL,
     LABELLED_REL,
     NO_FM_REL,
+    OPEN_CONFIG,
     OPEN_REL,
     RAISED_REL,
     floor_vault,
@@ -64,7 +66,7 @@ class _Vault(unittest.TestCase):
 class PolicyExport(_Vault):
     def test_lists_folders_as_the_vault_spells_them_and_each_other_confidential_file(self):
         e = self.export()
-        self.assertEqual(e["version"], 1)
+        self.assertEqual(e["version"], 2)
         self.assertEqual(e["source"], ".okf-vault-kit.yaml")
         # The config says Areas/Board; the folder on disk is areas/board, and a deny list
         # matches literally, so the disk's spelling is what goes out.
@@ -172,6 +174,131 @@ class PolicyExport(_Vault):
         r = agent(self.v)
         self.assertEqual((r.returncode, r.stdout), (2, ""))
         self.assertIn(".okf-vault-kit.yaml", r.stderr)
+
+
+def reads_as_confidential(export: dict, rel: str) -> bool:
+    """What a program that has the export and nothing else concludes, by the steps in docs/security.md."""
+    def form(text: str) -> str:
+        return unicodedata.normalize("NFC", unicodedata.normalize("NFC", text).casefold())
+
+    def inside(folder: str) -> bool:
+        return form(rel) == form(folder) or form(rel).startswith(form(folder) + "/")
+    if rel.startswith(".trash/") and reads_as_confidential({**export, "default": "open"}, rel[len(".trash/"):]):
+        return True
+    if any(inside(entry.rstrip("/")) for entry in export["confidential_folders"] + export["confidential_files"]):
+        return True
+    if kitlib.ConfidentialityPolicy.build(paths=export["confidential_paths"]).covers(rel):
+        return True
+    if any(inside(p) for o in export["open_folders"] for p in o["on_disk"]):
+        return False
+    return {"open": False, "confidential": True}[export["default"]]
+
+
+class ExportAlone(_Vault):
+    """The export is enough to decide about every path, also one that did not exist when it was made (#174)."""
+
+    def assert_agrees(self, export: dict) -> int:
+        seen = 0
+        for p in sorted(self.v.rglob("*")):
+            rel = p.relative_to(self.v).as_posix()
+            if p.is_file() and not rel.startswith(".git/"):
+                seen += 1
+                self.assertEqual(reads_as_confidential(export, rel), kitlib.is_confidential(self.v, rel), rel)
+        return seen
+
+    def add_later(self, *rels: str):
+        for rel in rels:
+            write(self.v, rel, "---\ntitle: Later\n---\nbody\n")
+
+    def test_without_open_folders_the_rest_is_open(self):
+        e = self.export()
+        self.assertEqual((e["default"], e["open_folders"]), ("open", []))
+        self.add_later("later.md", "people/later.md", "areas/board/later.md", ".trash/areas/board/later.md",
+                       ".trash/people/later.md", "resources/exports/later.csv")
+        self.assertGreater(self.assert_agrees(e), 50)
+
+    def test_with_open_folders_the_rest_is_confidential_also_what_comes_later(self):
+        set_config(self.v, OPEN_CONFIG)
+        e = self.export()
+        self.assertEqual(e["default"], "confidential")
+        later = ("later.md", "people/later.md", "brand-new/later.md", ".trash/later.md", "knowledge-2/later.md")
+        self.add_later(*later, "knowledge/later.md")
+        self.assertGreater(self.assert_agrees(e), 50)
+        for rel in later:
+            self.assertNotIn(rel, e["confidential_files"])
+            self.assertTrue(reads_as_confidential(e, rel), rel)
+        self.assertFalse(reads_as_confidential(e, "knowledge/later.md"))
+
+    def test_open_folders_come_as_declared_and_as_on_disk(self):
+        set_config(self.v, 'confidentiality:\n  open_folders: ["Knowledge", "gone/deep"]\n')
+        e = self.export()
+        self.assertEqual(e["open_folders"], [{"path": "Knowledge", "on_disk": ["knowledge"], "missing": False},
+                                             {"path": "gone/deep", "on_disk": [], "missing": True}])
+        self.assert_agrees(e)
+        # Someone makes the missing folder: whoever holds the old export keeps it closed.
+        self.add_later("gone/deep/note.md")
+        self.assertTrue(reads_as_confidential(e, "gone/deep/note.md"))
+        self.assertEqual(self.export()["open_folders"][1], {"path": "gone/deep", "on_disk": ["gone/deep"], "missing": False})
+
+    def test_a_folder_that_cannot_be_opened_as_a_whole_has_no_path_to_open(self):
+        # A trashed note keeps the verdict of its origin, and the other three hold machine state
+        # or history: what lands there later may be confidential, so no program is told to open them.
+        names = [".trash", ".git", ".kit", ".claude"]
+        for name in names:
+            (self.v / name).mkdir(exist_ok=True)
+        set_config(self.v, f"confidentiality:\n  open_folders: {json.dumps([*names, '.kit/graph', 'knowledge'])}\n")
+        (self.v / ".kit/graph").mkdir()
+        e = self.export()
+        self.assertEqual([o["path"] for o in e["open_folders"] if o["on_disk"]], ["knowledge"])
+        self.assertFalse(any(o["missing"] for o in e["open_folders"]))
+        self.add_later(".trash/people/later.md")
+        self.assertTrue(kitlib.is_confidential(self.v, ".trash/people/later.md"))
+        self.assertTrue(reads_as_confidential(e, ".trash/people/later.md"))
+
+    def test_an_open_folder_that_is_a_link_has_no_path_to_open(self):
+        symlink(self, self.v / "linked", Path("people"))
+        set_config(self.v, 'confidentiality:\n  open_folders: ["knowledge", "linked"]\n')
+        e = self.export()
+        self.assertEqual(e["open_folders"][1], {"path": "linked", "on_disk": [], "missing": False})
+        self.add_later("people/later.md")
+        self.assertTrue(kitlib.is_confidential(self.v, "linked/later.md"))
+        self.assertTrue(reads_as_confidential(e, "linked/later.md"))
+
+    def test_a_link_inside_an_open_folder_that_lands_outside_is_listed_whole(self):
+        elsewhere = self.v.parent / "elsewhere"
+        write(elsewhere, "x.md", "# X\n")
+        write(self.v, "knowledge/real/note.md", "# Note\n")
+        symlink(self, self.v / "knowledge/alias", Path("../people"))
+        symlink(self, self.v / "knowledge/out", elsewhere)
+        symlink(self, self.v / "areas/fine", Path("../knowledge/real"))      # lands in an open folder: stays open
+        set_config(self.v, OPEN_CONFIG)
+        e = self.export()
+        self.add_later("people/later.md", "knowledge/real/later.md")
+        write(elsewhere, "later.md", "# Later\n")
+        for rel, hidden in (("knowledge/alias/later.md", True), ("knowledge/out/later.md", True),
+                            ("areas/fine/later.md", False)):
+            self.assertIs(kitlib.is_confidential(self.v, rel), hidden, rel)
+            self.assertIs(reads_as_confidential(e, rel), hidden, rel)
+        listed = [f for f in e["confidential_files"] if f.startswith(("knowledge/alias", "knowledge/out"))]
+        self.assertEqual(listed, ["knowledge/alias/", "knowledge/out/"])
+        self.assertIn("Read(./knowledge/alias/**)", kitagent.claude_code_plan(self.v, e).deny)
+
+    def test_a_path_is_compared_ignoring_case_and_unicode_form(self):
+        write(self.v, "projects/Übersicht.md", MARKED)
+        e = self.export()
+        for rel in ("AREAS/Board/later.md", "projects/übersicht.md", "projects/U\u0308bersicht.md"):
+            self.assertTrue(reads_as_confidential(e, rel), rel)
+
+    def test_the_root_and_what_an_agent_must_not_change(self):
+        e = self.export()
+        self.assertEqual(e["root"], self.v.resolve().as_posix())
+        self.assertEqual(kitagent.policy_export(Path(os.path.relpath(self.v)) if os.name != "nt" else self.v)["root"], e["root"])
+        protected = [".claude", ".git", ".kit/agent-settings", ".okf-vault-kit.lock", ".okf-vault-kit.yaml"]
+        self.assertEqual(e["write_protected"], protected)
+        # Everything agent-settings protects against writes is in the list, so the two cannot drift apart.
+        plan = kitagent.claude_code_plan(self.v, e)
+        edits = {r.removeprefix("Edit(./").removesuffix(")").removesuffix("/**") for r in plan.deny if r.startswith("Edit(")}
+        self.assertEqual(edits | {p.removeprefix("./") for p in plan.deny_write} | {".git"}, set(protected))
 
 
 class Plan(_Vault):
