@@ -632,6 +632,15 @@ class NewVaults(_Vault):
         code, out, _ = main("validate", "--strict", "--vault", str(v))
         self.assertEqual(code, 0, out)
 
+    def test_only_a_folder_is_renamed_in_the_template(self):
+        for text, want in (('"people": "multitext"', None), ('"templates" : true', None), ("areas/people/x.md", "04-areas/people/x.md"),
+                           ("the people here, `people`, #people, my-people/x, peoples/x", None), ("[p](../people/x.md)", "[p](../05-people/x.md)"),
+                           ("`people/`", "`05-people/`"), ('inFolder("people")', 'inFolder("05-people")'), ('"folder": "templates",', '"folder": "90-templates",')):
+            self.assertEqual(kitupgrade.in_names(text, kitlib.ROLES), want or text)
+        v = self.init("v", "--layout", "numbered")
+        for rel in (".obsidian/types.json", ".obsidian/core-plugins.json", "context.jsonld"):
+            self.assertEqual((v / rel).read_bytes(), (VAULT / rel).read_bytes(), f"{rel} names properties and plugins, no folder")
+
     def test_numbered_on_request_and_both_ways_between_them(self):
         """The same vault, whether made with a kind of names or renamed to it: prose, history of kit files and all."""
         made = {kind: tree(self.init(kind, "--layout", kind, "--collection", "c")) for kind in kitlayout.TARGETS}
