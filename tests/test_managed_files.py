@@ -29,7 +29,7 @@ TPL, SYS = "90-templates/meeting.md", "99-system/conventions.md"
 
 
 def git(*args: str) -> subprocess.CompletedProcess:
-    return subprocess.run(["git", "-c", "core.autocrlf=false", *args], cwd=ROOT, capture_output=True, check=False)
+    return subprocess.run(["git", "-c", "core.autocrlf=false", "-c", "core.eol=lf", *args], cwd=ROOT, capture_output=True, check=False)
 
 
 HAVE_TAGS = shutil.which("git") is not None and all(git("rev-parse", "-q", "--verify", f"{t}^{{commit}}").returncode == 0 for t in RELEASES)
@@ -157,7 +157,7 @@ class ThreeWays(_Own):
 
     def test_a_link_in_the_place_of_a_file_is_left_alone_and_the_rest_goes_on(self):
         (self.v / TPL).rename(self.v / "mine.md")
-        symlink(self, self.v / TPL, "../mine.md")
+        symlink(self, self.v / TPL, str(Path("..") / "mine.md"))
         self.ship(TPL)
         new = self.ship(SYS)
         out = self.upgrade("--apply")[1]

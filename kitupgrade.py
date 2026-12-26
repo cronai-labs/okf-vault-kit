@@ -675,7 +675,7 @@ def _copy_for_check(root: Path, to: Path) -> None:
             with contextlib.suppress(OSError):          # one it cannot read is one `validate` reports on both sides
                 if src.is_symlink():
                     inside = root in src.resolve().parents
-                    dst.symlink_to(os.readlink(src) if inside else src.resolve(), target_is_directory=src.is_dir())
+                    dst.symlink_to(os.path.normpath(os.readlink(src)) if inside else src.resolve(), target_is_directory=src.is_dir())
                 elif src.suffix.lower() in _TEXT:
                     shutil.copyfile(src, dst)
                 else:
