@@ -20,7 +20,7 @@
   python kit.py todos [--digest] [--sync-done]   surface and reconcile every open task
   python kit.py minutes recap.txt --title "Sync"  file a recap as a meeting note
   python kit.py proposals list|show|apply|reject   human-in-the-loop writes from a --propose bridge (docs/security.md)
-  python kit.py policy export [--out FILE]  what is confidential in the vault, as JSON
+  python kit.py policy export [--out FILE]  what is confidential and what is open, as JSON
   python kit.py agent-settings claude-code [--apply|--check|--remove]   deny it to Claude Code's own tools, or allow only the open folders (docs/security.md §5)
   python kit.py upgrade [--apply] [--rollback]   bring a vault made with an older kit to this one's formats
   python kit.py layout --to plain|numbered [--apply]   rename the folders, 05-people to people, and what points at them
@@ -2162,7 +2162,8 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("policy", help="what the vault declares and marks confidential")
     posub = p.add_subparsers(dest="policy_cmd", required=True)
     p = posub.add_parser("export", allow_abbrev=False,
-                         help="print, as JSON, every confidential folder, path rule and file (paths as the vault spells them)")
+                         help="print, as JSON, every confidential folder, path rule and file, the open folders, and what "
+                              "holds for the rest (paths as the vault spells them)")
     p.add_argument("--vault"); p.add_argument("--out", metavar="FILE", help="write the JSON here instead of stdout")
     p.set_defaults(fn=cmd_policy_export)
     p = sub.add_parser("agent-settings", help="turn the policy export into a coding agent's own read restrictions")

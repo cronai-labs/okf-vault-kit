@@ -71,7 +71,7 @@ confidentiality:
   confidential_folders: ["areas/hr"]                # still hidden inside an open folder
 ```
 
-- **Once declared, every path outside an open folder is confidential for every reader**: the bridge (reads and searches), `index.md`, the hubs, the todo digest, the graph, `kit.py llm ask`, `kit.py minutes` and `kit.py policy export`. The export has no `open_folders` key: it lists the files outside the open folders one by one, as they are when it runs, so a file added there later is in no earlier export (a consumer that builds deny rules from it must re-export, or deny the vault root and re-open the open folders itself, as [allow-open](#allow-open-mode) does). The rule lives in the same predicate as the floors, so they agree. Files at the vault root (`index.md`, `log.md`) are outside every open folder and therefore confidential too, and so is a new folder until you add it. `--show-confidential` (bridge and CLI) shows everything, as before.
+- **Once declared, every path outside an open folder is confidential for every reader**: the bridge (reads and searches), `index.md`, the hubs, the todo digest, the graph, `kit.py llm ask`, `kit.py minutes` and `kit.py policy export`. The export says so with `"default": "confidential"` and names the open folders, so a file added outside them later is covered by an earlier export too ([§5](#the-policy-as-data-kitpy-policy-export)). The rule lives in the same predicate as the floors, so they agree. Files at the vault root (`index.md`, `log.md`) are outside every open folder and therefore confidential too, and so is a new folder until you add it. `--show-confidential` (bridge and CLI) shows everything, as before.
 - **Inside an open folder, confidential wins.** A confidential folder, a path rule and a note's own `sensitivity: confidential` hide what they hide today. An open folder at or under a confidential folder would open nothing and is an error.
 - **Entries are literal folders**, vault-relative, matched as floors are (case and Unicode form aside). Each of these makes the block invalid, which hides everything (fail closed, above): `open_folders:` with no value or `[]`, `.`, `./` or `/`, a pattern (`*`, `?`, `[`, `]`), an absolute path or one with `..`, an entry at or under a confidential folder, and an entry listed twice (`areas` and `04-Areas/` are the same folder). Nesting one open folder in another is allowed. `kit.py validate` warns about an open folder that does not exist.
 - **A path is judged as written and where it lands.** A symlink inside an open folder that resolves to a place outside every open folder, or out of the vault, or that cannot be resolved, is confidential. (A floor judges a link out of the vault by its own path; an open folder does not open what it cannot see.)
@@ -222,21 +222,50 @@ On 2.1.296, with the agent started in the folder above the vault, a deny rule fo
 
 **The lists name paths; the kit marks notes.** Claude Code knows nothing about `sensitivity: confidential`, nor about the folders `.okf-vault-kit.yaml` declares confidential. On 2.1.330 the control note above, confidential but in a folder on neither list, was read through Grep, `grep -r`, `cat` and a subagent. Keep confidential notes in folders you deny — the template keeps people notes in `people/` — and deny those folders; declaring them in `.okf-vault-kit.yaml` as well ([§1](#scoped-hiding-confidential-folders-and-path-rules)) makes the kit's own readers hide them, whatever each note says. `kit.py agent-settings claude-code` derives both lists from the vault, single files included (next section).
 
-### Generated from the vault: `kit.py agent-settings claude-code`
+### The policy as data: `kit.py policy export`
 
-Two commands turn the vault's policy into Claude Code's settings. Both read it through the predicate every other reader uses (`kitlib.confidentiality`, [§1](#scoped-hiding-confidential-folders-and-path-rules)), and both refuse (exit 2, nothing written or printed to stdout) while `.okf-vault-kit.yaml` is broken.
+Two commands turn the vault's policy into something an agent's own controls can use: this one for any program, [`agent-settings`](#generated-from-the-vault-kitpy-agent-settings-claude-code) for Claude Code. Both read it through the predicate every other reader uses (`kitlib.confidentiality`, [§1](#scoped-hiding-confidential-folders-and-path-rules)), and both refuse (exit 2, nothing written or printed to stdout) while `.okf-vault-kit.yaml` is broken.
 
 `kit.py policy export [--vault V] [--out FILE]` prints what is confidential, with paths as the vault spells them (a folder declared as `Areas/Board` comes out as the `areas/board` on disk, since an agent's lists match literally):
 
 ```json
-{"version": 1, "source": ".okf-vault-kit.yaml",
+{"version": 2, "source": ".okf-vault-kit.yaml",
+ "root": "/Users/me/Notes/vault",
+ "default": "open",
+ "open_folders": [],
  "confidential_folders": ["people"],
  "confidential_paths": ["resources/exports/*.csv"],
  "confidential_files": ["knowledge/salary-review.md", "resources/exports/payroll.csv"],
- "unreadable": []}
+ "unreadable": [],
+ "write_protected": [".claude", ".git", ".kit/agent-settings", ".okf-vault-kit.lock", ".okf-vault-kit.yaml"]}
 ```
 
-`confidential_files` holds every other file the predicate does not clear: notes marked `sensitivity: confidential`, files a path rule matches, and files it could not read or parse (fail closed; those are listed in `unreadable` too). The walk covers the whole vault apart from `.git`, `.trash` and `_`-prefixed folders included, because an agent's tools read those like any other folder. It follows symlinked folders, since an agent's shell can read through them, and lists what it finds under the link's own path; a folder that lands in a declared folder once links are resolved (a link into it, or `alias/hr/` below a link `alias` to the parent of `areas/hr`), and a link back up its own path (a cycle, not followed again), are listed whole with a trailing `/`. Whether Claude Code resolves a symlink before matching a deny rule was not tested, which is why the link's own path is denied. A folder the walk cannot list is listed with a trailing `/`. Output is sorted, so two runs over the same vault are byte-identical.
+| Key | What it says |
+|---|---|
+| `version` | The version of this format. Refuse one you do not know, and do not guess what an unknown key means. |
+| `source` | The config the policy comes from. |
+| `root` | The vault folder that every other path is relative to, as an absolute path with links resolved. It usually holds your user name: mind that before you pass the file on. |
+| `default` | What holds for a path that nothing else here names: `"open"`, or `"confidential"` once open folders are declared. |
+| `open_folders` | One entry per declared open folder: `path` as declared, `on_disk` with the folder as the vault spells it, and `missing`. Empty without a declaration. |
+| `confidential_folders` | The declared folders: each with everything below it, now and later. |
+| `confidential_paths` | The declared path rules, matched ignoring case; `*`, `?` and `**` as in [§1](#scoped-hiding-confidential-folders-and-path-rules). A rule without `.md` at its end also covers the note of that name. |
+| `confidential_files` | Every other confidential file at the time of the export. An entry that ends in `/` is a folder, with everything below it. |
+| `unreadable` | Those of `confidential_files` that could not be read or parsed. |
+| `write_protected` | What an agent must not change or create, folders with everything below them: the policy, the kit's records, the agent's settings, and git's own folder. |
+
+**How to decide about a path**, relative to `root`, with every comparison ignoring case and Unicode form, as the kit does it (a file system may treat `HR/pay.md` and `hr/pay.md` as one file). In this order:
+
+1. In or below a confidential folder or a listed file or folder, or matched by a path rule: confidential. A path in `.trash/` is also judged without that prefix, since a trashed file keeps the verdict of the place it came from.
+2. In or below a path in an open folder's `on_disk`: open.
+3. Anything else: what `default` says.
+
+**An empty `on_disk` opens nothing.** The folder is missing (`"missing": true`; whoever creates it later creates an open folder, so do not let an agent do that), it is reached through a link, or it is `.trash`, `.git`, `.kit` or `.claude`, where a file added later may be confidential although the folder was declared open. For such a folder the export is stricter than the bridge, which judges each file as it is now.
+
+**What an export cannot know.** Export again before each use, because these change without it: a note inside an open folder, or anywhere when the default is open, that is marked `sensitivity: confidential` later, and a link that is made later. Links there at the time are followed, as described below. A hard link is a second name for the same file and cannot be recognised from its path: a confidential file hard-linked into an open folder is judged there by the open folder's rules. The export also does not judge `.git` and `.kit/`, which can hold the text of confidential notes: where the default is open, keep an agent from reading both, as `agent-settings` does.
+
+`confidential_files` holds every other file the predicate does not clear: notes marked `sensitivity: confidential`, files a path rule matches, and files it could not read or parse (fail closed; those are listed in `unreadable` too). The walk covers the whole vault apart from `.git`, `.trash` and `_`-prefixed folders included, because an agent's tools read those like any other folder. It follows symlinked folders, since an agent's shell can read through them, and lists what it finds under the link's own path; a folder that lands in a declared folder once links are resolved (a link into it, or `alias/hr/` below a link `alias` to the parent of `areas/hr`), and a link back up its own path (a cycle, not followed again), are listed whole with a trailing `/`, and so is a link in an open folder that lands outside the open folders. Whether Claude Code resolves a symlink before matching a deny rule was not tested, which is why the link's own path is denied. A folder the walk cannot list is listed with a trailing `/`. Output is sorted, so two runs over the same vault are byte-identical.
+
+### Generated from the vault: `kit.py agent-settings claude-code`
 
 `kit.py agent-settings claude-code [--vault V] [--apply | --check] [--allow-git]` builds the settings from that export. The config picks the mode: without `open_folders`, the deny list below; with it, [allow-open](#allow-open-mode). The deny list:
 
