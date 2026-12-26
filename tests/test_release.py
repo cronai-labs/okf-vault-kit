@@ -487,6 +487,34 @@ class SuiteTimeout(unittest.TestCase):
         self.assertIn("test_blocks_forever", r.stderr, "the output must name the test that hung")
         self.assertIn("Timeout", r.stderr, "the traceback dump says the limit was hit")
 
+    def test_files_side_by_side_miss_nothing(self):
+        """`--jobs`: a failure, a hang, a file that cannot be imported or that ends early each fail the run. (#157)"""
+        import kit
+        from tests import runner
+        passes = "import unittest\n\n\nclass T(unittest.TestCase):\n    def test_a(self):\n        pass\n"
+        cases = {"passes": passes, "fails": passes.replace("pass\n", "self.fail('here')\n"), "hangs": self.HANGS, "broken": "import nothing_like_it\n",
+                 "ends": "import os\nos._exit(0)\n"}
+        with tempfile.TemporaryDirectory() as tmp:
+            for name, text in cases.items():
+                Path(tmp, f"test_{name}.py").write_text(text, encoding="utf-8")
+
+            def run(pattern: str) -> tuple[int, str]:
+                r = subprocess.run([sys.executable, runner.__file__, "--jobs", "3", tmp, tmp, pattern], capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", env={**os.environ, "KIT_TEST_TIMEOUT": "2", "PYTHONIOENCODING": "utf-8"}, timeout=90, check=False)
+                return r.returncode, r.stdout
+            code, out = run("test*.py")
+            self.assertEqual(code, 1)
+            self.assertIn("FAILED in test_broken.py, test_ends.py, test_fails.py, test_hangs.py\n", out)
+            for says in ("test_blocks_forever", "Timeout", "AssertionError: here", "nothing_like_it", "5 file(s)"):
+                self.assertIn(says, out)
+            self.assertEqual(run("test_passes.py")[0], 0)
+            self.assertEqual(run("test_no_such.py")[0], 1)
+        suite = ROOT / "tests"
+        found = {p.name for p in runner.files(suite, "test*.py")}
+        self.assertEqual(found, {p.name for p in suite.rglob("test*.py")}, "a test file in a folder below would not be run")
+        self.assertIn("--jobs $(JOBS)", (ROOT / "Makefile").read_text(encoding="utf-8"))
+        self.assertEqual(kit.main(["test", "--jobs", "2", "-p", "test_no_such.py"]), 1)
+
     # unittest runs class and module fixtures outside startTest/stopTest, so a limit armed only
     # there let a hung setUpClass (where test_e2e_qmd.py indexes with qmd) run unbounded.
     FIXTURE_HANGS = {

@@ -2,6 +2,7 @@
 # `test-qmd` on the end-to-end lane — so local and CI cannot drift.
 # Tests run on the *minimum* supported Python: 3.13 hid a 3.11-only failure once already.
 PY      ?= 3.11
+JOBS    ?= 4
 MCP     ?= mcp>=2,<3
 # Pinned on purpose: a linter that moves on its own turns an unrelated CI run red, and the rule set
 # in pyproject.toml is written against one version. The version moves in a commit, never on a whim.
@@ -22,8 +23,8 @@ build: ## nothing to compile; prove the CLI imports and parses
 	uv run --python $(PY) kit.py --version
 	uv run --python $(PY) kit.py --help >/dev/null
 
-test: ## the offline suite, on the minimum supported Python
-	uv run --python $(PY) --with '$(MCP)' kit.py test
+test: ## the offline suite, on the minimum supported Python; JOBS=1 runs it in one process
+	uv run --python $(PY) --with '$(MCP)' kit.py test --jobs $(JOBS)
 
 test-qmd: ## the end-to-end lane; needs qmd on PATH
 	uv run --python $(PY) kit.py test -p "test_e2e_qmd.py"

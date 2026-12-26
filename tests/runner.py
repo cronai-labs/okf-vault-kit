@@ -12,6 +12,10 @@ line, and the process exits 1 at once. A hung test is named by the line the verb
 already printed; a hung fixture by its frame in the traceback. Nothing after it runs: a hang has no
 clean way out of a thread.
 
+With `--jobs N` in front, each test file runs in a process of its own, N at a time, the largest first
+(#157: in one process the Windows jobs came close to CI's limit). A file's output is printed in one
+piece when it ends, and the run fails when any file does, or when none matches.
+
 KIT_TEST_TIMEOUT sets the limit in seconds (default 300, 0 switches it off). The opt-in tiers that
 embed or benchmark with qmd's models run for minutes on a CPU; raise it, or set 0, for those.
 """
@@ -20,8 +24,12 @@ from __future__ import annotations
 import faulthandler
 import math
 import os
+import re
+import subprocess
 import sys
+import time
 import unittest
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 DEFAULT_LIMIT = 300.0
@@ -78,10 +86,38 @@ class TimedRunner(unittest.TextTestRunner):
     resultclass = TimedResult
 
 
+def files(start: Path, pattern: str) -> list[Path]:
+    """The test files in `start`, the largest first, so that a long one does not begin last."""
+    return sorted(start.glob(pattern), key=lambda p: (-p.stat().st_size, p.name))
+
+
+def run_files(jobs: int, start: Path, top: Path, pattern: str) -> int:
+    found, began, ran, failed = files(start, pattern), time.monotonic(), 0, []
+
+    def one(path: Path) -> subprocess.CompletedProcess[bytes]:
+        return subprocess.run([sys.executable, __file__, "discover", "-s", str(start), "-t", str(top), "-v", "-p", path.name],
+                              stdout=subprocess.PIPE, stderr=subprocess.STDOUT, check=False)
+    with ThreadPoolExecutor(jobs) as pool:
+        for done in as_completed(runs := {pool.submit(one, path): path.name for path in found}):
+            name, result = runs[done], done.result()
+            sys.stdout.buffer.write(f"\n===== {name}\n".encode() + result.stdout)
+            sys.stdout.flush()
+            count = re.search(rb"^Ran (\d+) tests? in", result.stdout, re.MULTILINE)
+            ran += int(count.group(1)) if count else 0
+            if result.returncode or not count:
+                failed.append(name)
+    print(f"\n===== {len(found)} file(s), {ran} tests in {time.monotonic() - began:.0f}s, {jobs} at a time: "
+          + (f"FAILED in {', '.join(sorted(failed))}" if failed else "OK" if found else f"no file matches {pattern}"))
+    return 1 if failed or not found else 0
+
+
 if __name__ == "__main__":
     TimedResult.seconds = limit()
     # Run as a script, Python puts tests/ first on sys.path; `python -m unittest` puts the working
     # directory there. The repository root is what the suite imports from, and discovery's `-t`
     # adds it as well.
     sys.path[0] = str(Path(__file__).resolve().parent.parent)
+    if sys.argv[1:2] == ["--jobs"]:
+        jobs, start, top, pattern = sys.argv[2:6]
+        sys.exit(run_files(int(jobs), Path(start), Path(top), pattern))
     unittest.main(module=None, testRunner=TimedRunner)

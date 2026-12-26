@@ -2007,7 +2007,10 @@ def test_command(start: Path, top: Path, pattern: str | None = None) -> list[str
 
 
 def cmd_test(args) -> int:
-    cmd = test_command(ROOT / "tests", ROOT, args.pattern)
+    if args.jobs == 1:
+        cmd = test_command(ROOT / "tests", ROOT, args.pattern)
+    else:
+        cmd = [sys.executable, str(ROOT / "tests" / "runner.py"), "--jobs", str(args.jobs), str(ROOT / "tests"), str(ROOT), args.pattern or "test*.py"]
     return subprocess.call(cmd, env={**os.environ, "PYTHONIOENCODING": "utf-8"})
 
 
@@ -2082,7 +2085,9 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--collection", help=f"qmd collection to search (default: the one `init` wrote into {kitlib.CONFIG_REL}, else 'vault')"); p.add_argument("-n", type=int, default=5)
     p.add_argument("--search-provider", choices=["auto", "qmd", "naive"], help="override the configured search backend")
     p.add_argument("--graph", action="store_true", help="add graph facts (context packs) for the top hits"); p.add_argument("--dry-run", action="store_true", help="print the assembled prompt, do not call the model"); p.set_defaults(fn=cmd_llm_ask)
-    p = sub.add_parser("test", help="run the end-to-end tests"); p.add_argument("-p", "--pattern", default=None); p.set_defaults(fn=cmd_test)
+    p = sub.add_parser("test", help="run the end-to-end tests"); p.add_argument("-p", "--pattern", default=None)
+    p.add_argument("-j", "--jobs", type=int, choices=range(1, 65), metavar="N", default=1, help="run N test files at a time, each in a process of its own (default: 1)")
+    p.set_defaults(fn=cmd_test)
     p = sub.add_parser("examples", help="the notes this vault ships to demonstrate itself")
     esub = p.add_subparsers(dest="action", required=True)
     _e = esub.add_parser("remove", help="delete every note marked `example: true` and repair what referred to it")
