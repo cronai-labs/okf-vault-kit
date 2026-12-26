@@ -4,7 +4,7 @@ Thank you for trying this. You are among the first people outside CronAI to run 
 will find things we could not. That is the point; nothing here is polished enough to be embarrassing
 about.
 
-**Version:** 0.4.0 · **MIT licensed** · notes stay on your machine
+**Version:** 0.5.0 · **MIT licensed** · notes stay on your machine
 ([why we can say that](docs/it-review.md))
 
 ## What it is
@@ -65,9 +65,35 @@ notes. A vault filled with test data tells neither of us anything.
 - Windows native is the fallback lane. If you have WSL2, use it —
   [docs/platforms/wsl2.md](docs/platforms/wsl2.md).
 
+## Upgrading from 0.4.0
+
+A vault made with 0.4.0 works with 0.5.0 as it is, with its numbered folders. To bring the kit's own
+templates and system notes up to date, for each vault:
+
+1. **Upgrade the kit first, on every machine that uses the vault,** and stop any running bridge. Register the
+   new bridge as in step 2 [below](#upgrading-from-030). Commit your own changes if the vault is in git.
+2. `uv run kit.py upgrade --vault ~/Notes/vault` shows what it would do; add `--apply` to do it. A file that
+   you and the kit both changed stays yours, and the new version is put beside it as `<name>.kit-new`.
+3. `uv run kit.py doctor --check --vault ~/Notes/vault` should say `healthy`.
+
+**Plain folder names are optional.** New vaults have `people/` where yours has `05-people/`; both keep working.
+To rename yours, close Obsidian and run `uv run kit.py layout --to plain --vault ~/Notes/vault`: it shows what
+it would rename and rewrite, and which lines it leaves to you, such as your own scripts. `--apply` does it.
+Then run `kit.py index`, and `kit.py agent-settings claude-code --apply` if you use it. A 0.4.0 kit refuses
+the vault after that.
+
+`uv run kit.py upgrade --rollback --vault ~/Notes/vault --apply` undoes the last of these steps, on the machine
+that made it. Run it a second time to undo the one before. After undoing the rename, run `index` and
+`agent-settings` again.
+
+If a program of yours reads `kit.py policy export`: the format is now version 2, with new keys
+([docs/security.md](docs/security.md#the-policy-as-data-kitpy-policy-export)).
+
+Coming from 0.3.0, do the steps below first.
+
 ## Upgrading from 0.3.0
 
-The kit config moved and the vault now records its schema, so 0.4.0 refuses a vault that has a config
+The kit config moved and the vault now records its schema, so 0.4.0 and later refuse a vault that has a config
 at the old place until you migrate it. For each vault:
 
 1. **Upgrade the kit first, on every machine that uses the vault,** and stop any running bridge. A 0.3.0

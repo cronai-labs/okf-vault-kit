@@ -5,6 +5,17 @@ All notable changes to OKF Vault Kit are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-26
+
+### Features
+
+- **layout:** The kit goes by what a folder is for, so a renamed people folder stays protected (#150) ([9e1c30e](https://github.com/cronai-labs/okf-vault-kit/commit/9e1c30ea46c5b9e41c0ed63a291ba05a76ad2eb6))
+- **upgrade:** Kit.py upgrade brings a vault to the installed kit's formats as one step that can be undone (#152) ([05433d3](https://github.com/cronai-labs/okf-vault-kit/commit/05433d3669018b6c06f3bcb0a722bd9216ff7b28))
+- **upgrade:** An upgrade also updates the templates and system notes you did not change, and is checked before it is written (#156) ([a517059](https://github.com/cronai-labs/okf-vault-kit/commit/a5170596bbe14715469a8e2d5c9b8ec7adb65acb))
+- **layout:** Kit.py layout renames the numbered folders to plain names, and what points at them follows (#158) ([33e90da](https://github.com/cronai-labs/okf-vault-kit/commit/33e90da658582a7c593f830e9670fdf7b6ccf25a))
+- **layout:** A new vault gets plain folder names, and the template has them too (#170) ([9682c00](https://github.com/cronai-labs/okf-vault-kit/commit/9682c004159fe2a53b2d36afa6318c254291d480))
+- **inbox:** The inbox is a folder that takes anything (#171) ([e85e9ca](https://github.com/cronai-labs/okf-vault-kit/commit/e85e9cabc94dafa652a0d26c48307b13cf770b47))
+- **policy:** The export says which folders are open, and that the rest is closed (#175) ([c7aa2d5](https://github.com/cronai-labs/okf-vault-kit/commit/c7aa2d5d3e0074f8b940ae946c55211dda080300))
 ## [0.4.0] - 2026-12-25
 
 ### Features
