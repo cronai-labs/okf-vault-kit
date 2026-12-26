@@ -49,6 +49,7 @@ BUSY_SCHEMA = 999_999
 # What git leaves out or encrypts. Where folders are renamed, these know both names before the first rename and as long as
 # a folder can have either: git and the tools that commit by themselves do not know that a run is under way.
 GIT_FILES = (".gitignore", ".gitattributes")
+TEMPORARY = ".okf-kit-tmp-"
 _ID = re.compile(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{8}")
 
 
@@ -127,7 +128,7 @@ class Names(dict[str, str]):
 def shown(root: Path, rel: str, moves: list[tuple[str, str]], show: bool = False) -> str | None:
     """`rel` for a message, or None when it is the name of a confidential file and `show` is off. While folders are
     being renamed the file and the rule for it may have different names, so it is judged by both."""
-    if show or not moves:                                # without renames only the kit's own files are touched
+    if show or not moves or rel in (kitlib.CONFIG_REL, kitlib.LOCK_REL, *GIT_FILES):      # without renames only the kit's own files are touched
         return rel
     top, sep, rest = rel.partition("/")
     also = {**dict(moves), **{new: old for old, new in moves}}
@@ -138,6 +139,23 @@ def shown(root: Path, rel: str, moves: list[tuple[str, str]], show: bool = False
     if there is None:
         return None if rel.endswith(".md") else rel      # what it said about itself is gone with it
     return rel if kitlib.own_confidentiality(root, there) is False else None
+
+
+def shown_findings(root: Path, findings: list[str], moves: list[tuple[str, str]], show: bool = False) -> list[str]:
+    """What `validate` found, each starting with its file; the ones about a confidential file, or none that is known, as a number."""
+    if show or not moves:
+        return findings
+    also = {new: old for old, new in moves}
+
+    def file_of(finding: str) -> str | None:
+        ends = [m.start() for m in re.finditer(":", finding)]
+        for rel in (finding[:end] for end in ends):
+            top, sep, rest = rel.partition("/")
+            if (root / rel).is_file() or (sep and top in also and (root / (also[top] + sep + rest)).is_file()):
+                return rel
+        return None
+    out = [f for f in findings if (rel := file_of(f)) and shown(root, rel, moves) is not None]
+    return [*out, *([f"{len(findings) - len(out)} more, in confidential files (--show-confidential shows them)"] if len(out) < len(findings) else [])]
 
 
 def listed(names: list[str | None]) -> str:
@@ -189,9 +207,9 @@ def read_state(root: Path, rel: str) -> State:
     return State(path.read_bytes(), st.st_mode & 0o777)
 
 
-def _write(path: Path, data: bytes, mode: int) -> None:
-    """Beside the target and renamed into place: a reader sees the old file or the new one."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
+def _write(path: Path, data: bytes, mode: int, folder: Path | None = None) -> None:
+    """In `folder`, or beside the target, and renamed into place: a reader sees the old file or the new one."""
+    fd, tmp = tempfile.mkstemp(prefix=TEMPORARY, dir=folder or path.parent)
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
@@ -218,7 +236,9 @@ def _place(root: Path, rel: str, state: State) -> None:
         path.unlink(missing_ok=True)
         return
     path.parent.mkdir(parents=True, exist_ok=True)
-    _write(path, state.data, state.mode)
+    # Not beside the file: one left by a run that was killed there would hold a note's text under a name no rule knows.
+    ours = root / DATA_REL
+    _write(path, state.data, state.mode, ours if ours.is_dir() else None)
 
 
 @contextlib.contextmanager
@@ -243,6 +263,8 @@ def _only_one(root: Path) -> Iterator[None]:
         except OSError as exc:
             raise Refused("another upgrade of this vault is running") from exc
         try:
+            for left in folder.glob(f"{TEMPORARY}*"):         # of a run that was killed
+                left.unlink(missing_ok=True)
             yield
         finally:
             if os.name == "nt":
@@ -355,23 +377,32 @@ def _some(names: list[str]) -> str:
     return ", ".join(names[:5]) + (f" and {len(names) - 5} more" if len(names) > 5 else "")
 
 
-def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False) -> list[str]:
+def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False,
+             rules: Callable[[list[tuple[str, str]]], list[Change]] | None = None) -> list[str]:
     """Put `changes` back to what they were, then the folders, and the lock file last. Returns what --force moved aside.
 
     Judged by what is there, file by file, not by how far the run got: something else may have renamed or
     deleted a folder since. A file that is neither what the run found nor what it wrote was edited: refused
-    before anything is touched, unless `force`, which keeps the edited file in the record's folder."""
+    before anything is touched, unless `force`, which keeps the edited file in the record's folder.
+
+    git's rules are not put back where folders are renamed: they keep both names. `rules` gets the renames to come, as
+    (now, then), and returns what these files lack for them, which may have been edited since the run was stopped."""
     moved = _renamed(root, rec.moves)
+    changes = [c for c in changes if not (rec.moves and c.rel in GIT_FILES)]
     where = _where(root, rec.moves)
     now = {c.rel: read_state(root, where(c.rel)) for c in changes}
     edited = [c for c in changes if now[c.rel].data not in (c.before.data, c.after.data)]
     if edited and not force:
         raise Refused(f"{rec.named(root, [where(c.rel) for c in edited])} changed since the upgrade started; look at it, then add --force to "
                       f"put back the version from before (yours is kept in {DATA_REL}/{rec.id}/)")
+    git = rules([(new, old) for old, new in moved]) if rules and moved else []
     kept = _keep(root, rec, [(where(c.rel), now[c.rel]) for c in edited])
-    # What was there comes back before what was new goes, and git's rules last of all, for the same reasons as in `_run`.
-    late = [c for c in changes if rec.moves and c.rel in GIT_FILES]
-    for c in sorted((c for c in changes if c not in late), key=lambda c: c.before.data is None):
+    _config_note(rec, edited)
+    for c in git:
+        if c.before.data != c.after.data:
+            put(root, c.rel, c.after)
+    # What was there comes back before what was new goes, for the same reason as in `_run`.
+    for c in sorted(changes, key=lambda c: c.before.data is None):
         if now[c.rel].data != c.before.data:
             put(root, where(c.rel), c.before)
     for rel in sorted(rec.new_folders, key=len, reverse=True):
@@ -383,13 +414,16 @@ def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False
         if not _is_there(root, old):
             _path(root, old).mkdir()
             rec.notes.append(f"{old} was gone; it is there again, empty")
-    for c in late:
-        if now[c.rel].data != c.before.data:
-            put(root, c.rel, c.before)
     put(root, kitlib.LOCK_REL, rec.lock_before)
     if not kept:
         _forget(root, rec)
     return kept
+
+
+def _config_note(rec: Record, edited: list[Change]) -> None:
+    if rec.moves and any(c.rel == kitlib.CONFIG_REL for c in edited):
+        rec.notes.append(f"{kitlib.CONFIG_REL} is the one from before again: a confidentiality rule you added since is only in the kept "
+                         "version, so what it covers is open until you add it again")
 
 
 def _keep(root: Path, rec: Record, edited: list[tuple[str, State]]) -> list[str]:
@@ -398,7 +432,7 @@ def _keep(root: Path, rec: Record, edited: list[tuple[str, State]]) -> list[str]
     for name, now in edited:
         if now.data is not None:
             folder = f"{DATA_REL}/{rec.id}"
-            rel = f"{folder}/edited-{hashlib.sha256(now.data).hexdigest()[:12]}-{PurePosixPath(name).name}"
+            rel = f"{folder}/edited-{hashlib.sha256(now.data).hexdigest()[:12]}-{PurePosixPath(name).name[-50:]}"
             put(root, rel, now)
             kept.append(f"{name} as {rel}" if shown(root, name, rec.moves, rec.show) else f"a confidential file in {folder}/")
     return kept
@@ -474,13 +508,14 @@ def apply(root: Path, plan: Plan) -> Record:
         return _run(root, plan.changes, plan.lock_before, final, plan.moves)
 
 
-def recover(root: Path, force: bool = False, show: bool = False) -> tuple[Record, list[str]]:
+def recover(root: Path, force: bool = False, show: bool = False,
+            rules: Callable[[list[tuple[str, str]]], list[Change]] | None = None) -> tuple[Record, list[str]]:
     """Put a vault whose upgrade did not finish back to what it was before it. (its record, what --force moved aside)"""
     root = Path(root).resolve()
     with _only_one(root):
         rec = Record.load(root, _lock_data(read_state(root, kitlib.LOCK_REL)).get("upgrading"))
         rec.show = show
-        return rec, _restore(root, rec, rec.changes, force)
+        return rec, _restore(root, rec, rec.changes, force, rules)
 
 
 def last(root: Path) -> Record | None:
@@ -525,8 +560,7 @@ def rollback(root: Path, rec: Record, force: bool = False,
         if names and not force:
             raise Refused(f"{rec.named(root, names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
                           f"it anyway (your version is kept in {DATA_REL}/{rec.id}/)")
-        if rec.moves and any(c.rel == kitlib.CONFIG_REL for c in edited):
-            rec.notes.append(f"{kitlib.CONFIG_REL} is the one from before again: a confidentiality rule you added since is only in the kept version")
+        _config_note(rec, edited)
         was = {new: old for old, new in rec.moves}
         # A folder that is gone, or has its old name again, is not in the way of the others.
         back_again = [(new, old) for old, new in rec.moves if _is_there(root, new)]

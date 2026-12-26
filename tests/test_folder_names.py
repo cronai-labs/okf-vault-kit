@@ -3,6 +3,7 @@
 What it may not do is as important: guess at prose, touch another tool's files, or let a confidential
 folder lose its rule with its name.
 """
+import contextlib
 import json
 import re
 import shlex
@@ -131,6 +132,9 @@ class Rewriting(unittest.TestCase):
                 ("05-people/** filter=x\npeople/** -text\n", True, False), ("05-people/** a\n05-people/** -a\npeople/** -a\npeople/** a\n", True, False)):
             with self.subTest(text):
                 self.assertEqual(kitlayout._treated_differently(text.splitlines(), {"05-people": "people"}, attributes) is None, same)
+        rules = kitlayout.in_git_rules("05-people/\nPeople/\n", MOVES)
+        self.assertEqual(rules, "05-people/\n/people/\nPeople/\n", "git may tell the two apart")
+        self.assertIsNotNone(kitlayout._treated_differently(["0?-people/", "People/"], {"05-people": "people"}, False, fold=False))
         for text in ("/[[:digit:]][[:digit:]]-people/", "/0[^0]-people/", "/0[!0]-people/", "/05\\-people/"):
             with self.subTest(text), self.assertRaises(kitlayout._Unclear):
                 kitlayout._treated_differently([text], {"05-people": "people"}, False)
@@ -331,6 +335,15 @@ class TheCommand(_Vault):
         for probe, says in ((("check-ignore", "people/x.md"), "people/x.md"), (("check-attr", "filter", "people/x.md"), "filter: secret")):
             self.assertIn(says, subprocess.run(["git", *probe], cwd=self.v, capture_output=True, text=True, check=False).stdout)
 
+    def test_git_rules_where_upper_and_lower_case_differ(self):
+        self.as_0_4()
+        write(self.v, ".gitignore", "0?-people/\nPeople/\n")
+        names = kitupgrade.Names({"05-people": "people"})
+        with self.assertRaises(kitupgrade.Refused):
+            kitlayout._git_rules(self.v, names)
+        names.anycase = True
+        self.assertEqual(len(kitlayout._git_rules(self.v, names)), 1)
+
     def test_a_git_rule_the_kit_cannot_read_stops_it(self):
         self.as_0_4()
         write(self.v, ".gitignore", ".kit/\n/[[:digit:]]5-people/\n")
@@ -385,6 +398,55 @@ class TheCommand(_Vault):
                 text = next(c.after.data for c in plan.changes if c.rel == NEW).decode("utf-8")
                 self.assertEqual(text.startswith("\ufeff"), config.startswith("\ufeff"))
                 self.assertTrue(kitlib.parse_confidentiality(kitlib.yaml.safe_load(text)).covers("people/x.md"))
+
+    def test_a_code_example_in_a_code_example(self):
+        """What the rename leaves as code, `validate` takes for code too."""
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        write(self.v, "05-people/jane.md", NOTE + "````md\n```\n[x](../03-projects/projects.md)\n````\n")
+        write(self.v, "03-projects/howto.md", NOTE + "````md\n```\n[x](../05-people/jane.md)\n```\n````\n[x](../05-people/jane.md)\n")
+        code, _, err = self.layout("plain", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertTrue((self.v / "projects/howto.md").read_text(encoding="utf-8").endswith("[x](../05-people/jane.md)\n```\n````\n[x](../people/jane.md)\n"))
+
+    def test_what_validate_finds_in_a_confidential_file_is_counted(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        write(self.v, "05-people/jane.md", NOTE)
+        found = ["people/jane.md: broken link -> x", "projects/projects.md: broken link -> y", f"{NEW}: layout.x: z", "nobody knows"]
+        with mock.patch.object(kitupgrade, "check", lambda *_: (found, [])):
+            code, out, _ = self.layout("plain")
+            self.assertEqual(code, 2)
+            self.assertNotRegex(out, "jane|nobody")
+            for says in ("projects/projects.md: broken", "layout.x", "2 more, in confidential files"):
+                self.assertIn(says, out)
+            self.assertIn("jane", self.layout("plain", "--show-confidential")[1])
+
+    def test_a_proposal_that_waits_stops_it(self):
+        self.as_0_4()
+        write(self.v, ".kit/proposals/a.json", json.dumps({"id": "a", "tool": "create_note", "args": {"name": "./05-People/bob", "content": "x"}, "status": "pending"}))
+        write(self.v, ".kit/proposals/b.applied.json", json.dumps({"args": {"name": "05-people/x"}}))
+        self.refused("1 proposal(s)")
+        (self.v / ".kit/proposals/a.json").unlink()
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        write(self.v, ".kit/proposals/c.json", json.dumps({"args": {"file": "people/bob"}}))
+        self.assertIn("1 proposal(s)", self.upgrade("--rollback")[2])
+
+    def test_a_submodule_stops_it(self):
+        self.as_0_4()
+        write(self.v, "03-projects/lib/.git", "gitdir: ../../.git/modules/lib\n")
+        self.refused("submodule or worktree in 03-projects")
+
+    def test_undo_with_a_config_that_is_broken_now(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        write(self.v, NEW, (self.v / NEW).read_text(encoding="utf-8") + "x: [\n")
+        self.assertIn("add --force", self.upgrade("--rollback", "--apply")[2])
+        write(self.v, ".trash/people/gone.md", NOTE)
+        self.assertIn("empty the trash", self.upgrade("--rollback", "--force", "--apply")[2])
+        (self.v / ".trash/people").rename(self.v / ".trash/05-people")
+        code, out, err = self.upgrade("--rollback", "--force", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertIn(f"{NEW} is the one from before again", out)
+        self.assertTrue(kitlib.confidential_floor(self.v, "05-people/x.md"))
 
     def test_an_open_folder_further_down(self):
         self.as_0_4("confidentiality:\n  open_folders: [03-projects, people/public]\n")
@@ -629,6 +691,45 @@ class StoppedAnywhere(unittest.TestCase):
                 if through:
                     break
             self.assertTrue(through)
+
+    def test_a_repair_keeps_the_rules_added_meanwhile(self):
+        for n, (now, then) in enumerate((("/05-people/\n/people/\n/salaries/\n",) * 2, ("/people/\n", "/people/\n/05-people/\n"))):
+            with self.subTest(now):
+                if n:
+                    self.setUp()
+                write(self.v, ".gitignore", "/05-people/\n")
+                self.stopped(3, True, Killed, lambda: main("layout", "--to", "plain", "--apply", "--vault", str(self.v)))
+                self.assertTrue((self.v / "people").exists())
+                write(self.v, ".gitignore", now)
+                write(self.v, NEW, "confidentiality:\n  confidential_folders: [05-people, salaries]\n")
+                code, _, err = main("upgrade", "--rollback", "--apply", "--vault", str(self.v))
+                self.assertEqual((code, NEW in err), (2, True), "named, though it is not known what is confidential now")
+                code, out, err = main("upgrade", "--rollback", "--force", "--apply", "--vault", str(self.v))
+                self.assertEqual(code, 0, err)
+                self.assertIn(f"{NEW} is the one from before again", out)
+                self.assertEqual((self.v / ".gitignore").read_text(encoding="utf-8"), then)
+
+    def test_no_copy_of_a_note_is_left_beside_it(self):
+        """Killed between the temporary file and its last name: what is left is in the kit's own folder, and goes."""
+        before = set(tree(self.v))
+        real = kitupgrade.os.replace
+
+        def die(src, dst):
+            if str(dst).endswith("ada.md"):
+                raise Killed
+            real(src, dst)
+
+        def stay(path, *args, unlink=kitupgrade.os.unlink, **more):
+            if kitupgrade.TEMPORARY not in str(path):
+                unlink(path, *args, **more)
+        with mock.patch.object(kitupgrade.os, "replace", die), mock.patch.object(kitupgrade.os, "unlink", stay), \
+                mock.patch.multiple(kitupgrade, _restore=mock.Mock(side_effect=Killed), check=lambda *_: ([], [])), contextlib.suppress(Killed):
+            main("layout", "--to", "plain", "--apply", "--vault", str(self.v))
+        ours = self.v / kitupgrade.DATA_REL
+        self.assertEqual(len(list(ours.glob(f"{kitupgrade.TEMPORARY}*"))), 1)
+        self.assertEqual(main("upgrade", "--rollback", "--apply", "--vault", str(self.v))[0], 0)
+        self.assertEqual(set(tree(self.v)), before)
+        self.assertEqual(list(ours.glob(f"{kitupgrade.TEMPORARY}*")), [])
 
     def test_two_edits_are_both_kept(self):
         """Two edited notes of one name, and the repair is stopped and repeated: neither copy is written over."""

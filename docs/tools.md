@@ -171,7 +171,8 @@ bridge and commit your own changes first.
   settings, and the kit config with its confidentiality rules and a `layout:` block.
 - **Added:** a rule in the vault's own `.gitignore` or `.gitattributes` that names an old folder gets the
   same rule for the new name beside it. Both stay, also after going back: git and the tools that commit by
-  themselves then treat the folder the same under either name, at every moment.
+  themselves then treat the folder the same under either name, at every moment. A run that fails or is
+  repaired leaves them as well.
 - **Going back to numbers:** `people` is also an ordinary word, so a plain name is replaced only where a
   path is meant, as in `path:`, `FROM` or `inFolder()`. A column or collection called `projects` stays.
 - **Listed, not rewritten:** other lines that name an old folder, such as prose, code, scripts and plugin
@@ -182,8 +183,10 @@ bridge and commit your own changes first.
   cannot be made to hold for the new one, or if git would treat the two names differently: leave one out
   and not the other, or encrypt only one. That goes for a rule no file matches yet, for the rules of a
   checkout the vault is in, and for a pattern with a backslash or a set in brackets that may name one of the
-  folders, which the kit does not work out. Not looked at: git's settings for your whole account, and the
-  ignore lists of other tools, which are listed at most.
+  folders, which the kit does not work out. Not looked at: an ignore file that git's own settings name
+  (`core.excludesFile`), and the ignore lists of other tools, which are listed at most.
+- **Finish first:** a bridge's pending proposals that write into one of the folders (`kit.py proposals list`)
+  stop the rename, and so does a git submodule or worktree in one.
 - **Links in the file system** into a renamed folder would lead nowhere, so they stop it as well.
 
 Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders, and

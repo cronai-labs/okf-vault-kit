@@ -9,7 +9,7 @@ and left alone: the kit cannot know what it means there.
 A rule that hides something (the config's confidentiality rules, `.gitignore`, `.gitattributes`) is not left
 to the user to notice: one that names an old folder in a way the kit cannot follow stops the whole thing,
 also when no file matches it yet. git's rules are never replaced: a rule for an old name gets the same one for
-the new name beside it, and both stay, also after an undo. So a run that was killed, another computer where git
+the new name beside it, and both stay, also after an undo or a repair. So a run that was killed, another computer where git
 left files behind in the old folder, and a folder that goes back are all covered by the same two lines.
 
 A `_` folder is a tool's own (VaultOre keeps its runs in `_vaultore`): it is neither rewritten nor listed.
@@ -33,9 +33,6 @@ from kitupgrade import GIT_FILES, Change, Names, Plan, Refused, State, Step
 
 TARGETS = ("plain", "numbered")
 OBSIDIAN = ("app.json", "bookmarks.json", "daily-notes.json", "templates.json")
-# A closed fence, also in a callout or a list. What `validate` calls a link in code or not is close to this, not the same.
-_FENCE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?P<mark>`{3,}(?=[^`\n]*\n)|~{3,})[ \t]*(?P<lang>[\w-]*)[^\n]*\n.*?"
-                    r"^[ \t>]*(?P=mark)[`~]*[ \t\r]*$", re.DOTALL | re.MULTILINE)
 _SPAN = re.compile(r"(`+)(?!`)[^\n]+?(?<!`)\1(?!`)")
 _QUERIES = {"query", "dataview", "tasks", "base", "bases"}      # fenced blocks Obsidian runs, whose paths are live
 # What stands before a path in a search, a query, a view or Obsidian's settings.
@@ -188,7 +185,7 @@ def in_note(text: str, rel: str, moves: dict[str, str]) -> str:
             at = m.end()
         return "".join([*out, links(prose[at:])])
     out, at = [], 0
-    for m in _FENCE.finditer(text):
+    for m in kitlib.CODE_BLOCK_RE.finditer(text):
         out.append(outside_spans(text[at:m.start()]))
         out.append(in_query(m.group(0), moves) if m.group("lang").lower() in _QUERIES else m.group(0))
         at = m.end()
@@ -234,7 +231,7 @@ class _Unclear(Exception):
 _SET = re.compile(r"\[[!^]?\]?(?:\[:\w+:\]|[^\]])*\]")
 
 
-def _like(segment: str, name: str) -> bool:
+def _like(segment: str, name: str, fold: bool = True) -> bool:
     """Does this part of a pattern hold for a folder called `name`? Raises _Unclear when it might, and git knows better:
     escapes, classes and negated sets are not worked out here."""
     if "\\" in segment or "[" in re.sub(r"\[[\w-]+\]", "", segment):
@@ -242,7 +239,7 @@ def _like(segment: str, name: str) -> bool:
         if fnmatch.fnmatchcase(name.casefold(), segment.casefold()):
             raise _Unclear
         return False
-    return fnmatch.fnmatchcase(name.casefold(), segment.casefold())
+    return fnmatch.fnmatchcase(name.casefold(), segment.casefold()) if fold else fnmatch.fnmatchcase(name, segment)
 
 
 def _not_followed(rules: set[tuple[str, ...]], moves: dict[str, str], at) -> tuple[str, ...] | None:
@@ -286,7 +283,7 @@ def _places(pattern: str, down: tuple[str, ...]) -> tuple[list[str], list[int]]:
     return parts, [i for i in range(len(parts)) if _leads(parts[:i], down)] if "/" in pattern.rstrip("/") else [0]
 
 
-def _says(line: str, name: str, attributes: bool, down: tuple[str, ...] = ()) -> list[tuple[bool, str, str]]:
+def _says(line: str, name: str, attributes: bool, down: tuple[str, ...] = (), fold: bool = True) -> list[tuple[bool, str, str]]:
     """What a line says about a folder `name` at the vault's root: (negated, its attributes, what it covers in there), for
     each part of it that can be that folder. Two names git treats alike get the same answer."""
     if (span := _pattern(line, attributes)) is None:
@@ -295,13 +292,14 @@ def _says(line: str, name: str, attributes: bool, down: tuple[str, ...] = ()) ->
     parts, places = _places(pattern, down)
     negated, says = line.startswith("!") and not attributes, " ".join(line[span[1]:].strip('"').split()) if attributes else ""
     return [(negated, says, "/".join(parts[i + 1:]) + ("/" if pattern.endswith("/") and i + 1 < len(parts) else ""))
-            for i in places if _like(parts[i], name)]
+            for i in places if _like(parts[i], name, fold)]
 
 
-def _treated_differently(lines: list[str], moves: dict[str, str], attributes: bool, down: tuple[str, ...] = ()) -> str | None:
-    """The first line of these that holds for one name of a folder and not in the same way for the other."""
+def _treated_differently(lines: list[str], moves: dict[str, str], attributes: bool, down: tuple[str, ...] = (), fold: bool = True) -> str | None:
+    """The first line of these that holds for one name of a folder and not in the same way for the other. `fold`: as git reads
+    them where upper and lower case are the same."""
     for old, new in moves.items():
-        one, other = ([(said, ln) for ln in lines for said in _says(ln, name, attributes, down)] for name in (old, new))
+        one, other = ([(said, ln) for ln in lines for said in _says(ln, name, attributes, down, fold)] for name in (old, new))
         if attributes or any(said[0] for said, _ in one + other):       # then the last one that matches counts
             a, b = ([said for said in reversed(dict.fromkeys(s for s, _ in reversed(x)))] for x in (one, other))
         else:
@@ -316,7 +314,7 @@ def in_git_rules(text: str, moves: dict[str, str], attributes: bool = False) -> 
     """The vault's own `.gitignore` or `.gitattributes`: a line that names an old folder gets the same one for the new
     name after it, unless there is one. No line goes."""
     lines = text.splitlines(keepends=True)
-    known = {new: {said for ln in lines for said in _says(ln, new, attributes)} for new in moves.values()}
+    known = {new: {said for ln in lines for said in _says(ln, new, attributes, fold=False)} for new in moves.values()}
     out: list[str] = []
     for line in lines:
         out.append(line)
@@ -331,7 +329,7 @@ def in_git_rules(text: str, moves: dict[str, str], attributes: bool = False) -> 
             eol = "\r\n" if line.endswith("\r\n") else "\n"
             root = "/" if i or pattern.startswith("/") or not rest else ""
             twin = head + root + new + ("/" + rest if rest else "") + ("/" if pattern.endswith("/") else "") + tail.rstrip("\r\n") + eol
-            if not known[new].issuperset(said := _says(twin, new, attributes)):
+            if not known[new].issuperset(said := _says(twin, new, attributes, fold=False)):
                 known[new].update(said)
                 if not out[-1].endswith("\n"):
                     out[-1] += eol
@@ -363,6 +361,8 @@ def _git_rules(root: Path, moves: Names) -> list[Change]:
         above = [p for p in root.parents if p == top or top in p.parents]
         places += [(p, name) for p in above for name in (".gitignore", ".gitattributes")]
     files = [(folder / name, folder, name == ".gitattributes") for folder, name in places]
+    if top is not None and git is None:
+        raise Refused(f"{top / '.git'} cannot be read, so the kit cannot tell which rules git has for these folders")
     if git is not None and top is not None:
         files += [(git / "info" / "exclude", top, False), (git / "info" / "attributes", top, True)]
     for path, folder, attributes in files:
@@ -380,7 +380,10 @@ def _git_rules(root: Path, moves: Names) -> list[Change]:
                 before = kitupgrade.read_state(root, path.name)
                 text = in_git_rules(text, moves, attributes)
                 changes.append(Change(path.name, before, State((mark + text).encode("utf-8"), before.mode)))
-            rule = _treated_differently(text.splitlines(), moves, attributes, root.relative_to(folder).parts)
+            down = root.relative_to(folder).parts
+            rule = _treated_differently(text.splitlines(), moves, attributes, down)
+            if not rule and not moves.anycase:
+                rule = _treated_differently(text.splitlines(), moves, attributes, down, fold=False)
         except _Unclear:
             raise Refused(f"{where} has a rule with a backslash or a set in brackets that may hold for one of these folders, and the kit "
                           "cannot tell. Nothing was written; name the folder plainly there, then run this again") from None
@@ -439,11 +442,39 @@ def before_undo(root: Path, rec: kitupgrade.Record, back: list[tuple[str, str]])
         return []
     for _ in _files(root, moves, rec.show):
         pass                                              # refuses a link that would lead nowhere
-    now = kitlib.confidentiality_policy(root)
-    config = next((c.before.data for c in rec.changes if c.rel == kitlib.CONFIG_REL), None)
-    then = kitlib.parse_confidentiality(kitlib.yaml.safe_load((config or b"").decode("utf-8-sig")), kitlib.CONFIG_REL)
+    _proposals(root, moves)
+    config = next(c for c in rec.changes if c.rel == kitlib.CONFIG_REL)
+    then, wrote = (kitlib.parse_confidentiality(kitlib.yaml.safe_load((s.data or b"").decode("utf-8-sig")), kitlib.CONFIG_REL)
+                   for s in (config.before, config.after))
+    try:
+        now = kitlib.confidentiality_policy(root)
+    except kitlib.PolicyConfigError:                      # edited since, and broken: what the kit wrote is the last that is known
+        now = wrote
     _trash(root, now, then, moves)
     return _git_rules(root, moves)
+
+
+def rules_back(root: Path, back: list[tuple[str, str]]) -> list[Change]:
+    """For a repair: git's rules with the names the folders go back to."""
+    return _git_rules(Path(root).resolve(), Names(back, root))
+
+
+def _proposals(root: Path, moves: Names) -> None:
+    """A write a bridge proposed names its folder, and applied after the rename would make the old one again."""
+    waiting = 0
+    for p in (root / ".kit/proposals").glob("*.json"):
+        if p.name.endswith((".applied.json", ".rejected.json")):
+            continue
+        try:
+            args = json.loads(p.read_text(encoding="utf-8"))["args"]
+            targets = [str(args.get(key) or "") for key in ("file", "name")]
+        except (OSError, ValueError, KeyError, TypeError, AttributeError):
+            continue                                      # not one that could be applied
+        folded = {name.casefold() for name in moves}
+        waiting += any(os.path.normpath(t.strip()).replace("\\", "/").partition("/")[0].casefold() in folded for t in targets if "/" in t)
+    if waiting:
+        raise Refused(f"{waiting} proposal(s) of a bridge wait to be written into a folder that would be renamed; apply or reject them "
+                      "first (`kit.py proposals list`)")
 
 
 def _files(root: Path, moves: Names, show: bool = False):
@@ -464,6 +495,8 @@ def _files(root: Path, moves: Names, show: bool = False):
                         named = kitupgrade.shown(root, name, list(moves.items()), show) or "a file in a confidential place"
                         raise Refused(f"{named} is a link into {target.relative_to(root).parts[0]}, and would lead nowhere after the rename; "
                                       "replace it with what it points to, or remove it and make it again afterwards")
+            elif n == ".git" and not top and rel.parts[0] in moves and p.is_file():
+                raise Refused(f"there is a git submodule or worktree in {rel.parts[0]}, which would lose its place; move it with git first")
             elif not tools_own and n in files and p.is_file() and p.suffix.lower() not in _NOT_TEXT:
                 yield name
 
@@ -484,6 +517,7 @@ def plan(root: Path, to: str, show_confidential: bool = False) -> tuple[Plan | N
     left: list[tuple[str, int, str]] = []
     names = _first(moves)
     old_name = re.compile(rf"(?<![\w-])(?:{names})/|([\"'])(?:{names})\1" if _words(moves) else rf"(?<![\w-])(?:{names})(?![\w-])", re.IGNORECASE)
+    _proposals(root, moves)
     config = _config(root, moves)
     step.changes += [config, *_git_rules(root, moves)]
     ours = {c.rel: c.after.data for c in step.changes}

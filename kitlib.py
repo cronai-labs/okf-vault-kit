@@ -65,6 +65,10 @@ FM_RE = re.compile(r"\A---\r?\n(.*?)\r?\n---\r?\n?", re.DOTALL)
 EMPTY_FM_RE = re.compile(r"\A---[ \t]*\r?\n---[ \t]*\r?\n?")   # FM_RE needs a line between the fences
 FM_KEY_RE = re.compile(r"^([A-Za-z_][\w.-]*)\s*:")
 CODE_FENCE_RE = re.compile(r"```.*?```", re.DOTALL)
+# A closed fence as Markdown means it, also in a callout or a list: it ends with a line of as many marks or more, so one
+# of four can show one of three.
+CODE_BLOCK_RE = re.compile(r"^[ \t>]*(?:(?:[-*+]|\d+[.)])[ \t]+)?(?P<mark>`{3,}(?=[^`\n]*\n)|~{3,})[ \t]*(?P<lang>[\w-]*)[^\n]*\n.*?"
+                           r"^[ \t>]*(?P=mark)[`~]*[ \t\r]*$", re.DOTALL | re.MULTILINE)
 CODE_SPAN_RE = re.compile(r"`[^`\n]*`")
 # Comments are not rendered, so nothing inside one is a link or a citation: HTML, and Obsidian's own.
 HTML_COMMENT_RE = re.compile(r"<!--.*?-->", re.DOTALL)
@@ -456,7 +460,7 @@ def check_day_note_placement(note: Note, rep: Report, root: Path, daily: str) ->
 
 def _strip_unrendered(text: str) -> str:
     """Drop what a reader never sees as a link: code first (a `<!--` in code opens nothing), then comments."""
-    text = CODE_FENCE_RE.sub("", text)
+    text = CODE_FENCE_RE.sub("", CODE_BLOCK_RE.sub("", text))
     text = CODE_SPAN_RE.sub("", text)
     text = HTML_COMMENT_RE.sub("", text)
     return OBSIDIAN_COMMENT_RE.sub("", text)

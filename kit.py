@@ -1181,9 +1181,9 @@ def cmd_layout(args) -> int:
         if plan is None:
             print(f"nothing to do: no folder has the kit's {'numbered' if args.to == 'plain' else 'plain'} name")
             return 0
-        errors, warnings = kitupgrade.check(vault, plan)
+        errors, warnings = (kitupgrade.shown_findings(vault, f, plan.moves, args.show_confidential) for f in kitupgrade.check(vault, plan))
         if errors:
-            print(f"`validate` would then report {len(errors)} new error(s):", *(f"  {e}" for e in errors[:10]), sep="\n")
+            print("`validate` would then report new errors:", *(f"  {e}" for e in errors[:10]), sep="\n")
             return _refuse("nothing was written; look at the lines named above, and if nothing is wrong with them, please report this")
         if args.apply:
             kitupgrade.apply(vault, plan)
@@ -1243,7 +1243,7 @@ def _upgrade(vault: Path, args) -> int:
                   "back.\ndry run: nothing written; --apply puts the vault back as it was before"
                   + (" and stops there" if args.rollback else ", then upgrades it"))
             return 1
-        rec, kept = kitupgrade.recover(vault, args.force, args.show_confidential)
+        rec, kept = kitupgrade.recover(vault, args.force, args.show_confidential, functools.partial(kitlayout.rules_back, vault))
         _kept(kept)
         for note in rec.notes:
             print(note)
