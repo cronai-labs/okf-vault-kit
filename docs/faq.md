@@ -46,7 +46,7 @@ Only if you choose *always allow* on write tools in LM Studio — and even then 
 Native works for everything (Obsidian, LM Studio, qmd via Node, Python). WSL2 is nice for people who live in Linux tooling; keep the vault on the Windows side if Obsidian runs there, and use mirrored networking to reach `localhost:1234` from WSL. Windows containers are not worth it here — nothing in the kit needs isolation.
 
 **How do I upgrade the kit without losing my notes?**
-Your vault is a copy; the kit's `vault/` is the template. Diff `90-templates`, `00-home/bases` and `99-system` between the new kit and your vault and pull what you want. `kit.py validate` tells you if a template change broke a rule.
+Run `kit.py upgrade --vault ~/Notes/vault`. It shows what it would do; `--apply` does it, and `--rollback` undoes it. Templates and system notes you did not change are updated, and the ones you changed stay yours ([tools.md](tools.md#upgrading-a-vault)).
 
 **Can it run unattended, on a schedule?**
 Not from the kit. Every command here is something you run deliberately, and the writing ones are dry-run by default. Scheduling a knowledge vault is a separate problem — one that needs a workflow engine, a permission model per job, and somewhere to put the run artifacts — and bolting a cron entry onto this CLI would give you the scheduling without any of that. Nothing stops you wiring `kit.py index` or `kit.py reconcile --apply` into your own scheduler; just know that you own the failure modes.

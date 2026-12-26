@@ -1,0 +1,80 @@
+{
+ "00-home/bases/journal.base": [
+  "685e7b395f80b95b709ef3ab04c313ae19ae727e18f522ffbcd91a1e2a9c230d",
+  "871392477fd1ed382262d5be2f6858f0724cc08fb1576f69147342bce7a2a00e"
+ ],
+ "00-home/bases/overview.base": [
+  "bc43df888ed4cce1dd34a2f0d640c9404c0812d99d8949f47d16c4dc815b2d8f",
+  "d83cc84513ff9d1d40962c37737a9f3318fb24bf099e048ceb7d7c15876de46e"
+ ],
+ "00-home/bases/people.base": [
+  "cee470cb8771a35f0bb92e3b377f71d2dd984f0d3b924978ee82bd3df9fb2722"
+ ],
+ "90-templates/area.md": [
+  "e08b42187608ff29e06f05efbf1a863ed1576016fabaec3a24a94834b2257d11"
+ ],
+ "90-templates/concept.md": [
+  "3b9c97ed92ff3c7fabde6271d42d2a1296dc9d641d63a92713434f95c8e3fbe1"
+ ],
+ "90-templates/daily.md": [
+  "d95f306f22860aabdc123cba0f7c9802a61ff6e140b60e8b9c45ca9bff03ef71"
+ ],
+ "90-templates/decision.md": [
+  "3fe91a991968122ce37eca950cafa688c17df04bfbce167dccc73e5f8a9ca422"
+ ],
+ "90-templates/meeting.md": [
+  "6a600796f0d20a5efc3896ccf850ff43ee2150efcec51136cf1eb09d083e96fa"
+ ],
+ "90-templates/monthly-review.md": [
+  "",
+  "e845eea94a3eaddf523ac258fd3ea400372440acbdb1f3c8069db7224627af08"
+ ],
+ "90-templates/person.md": [
+  "fbaf8691f7997e54eee3231189d01d9c41a6926f9fa0103f8de109d940d11b58"
+ ],
+ "90-templates/project.md": [
+  "c12cbaafe870b326f7783be22fd0f7079caeeda073cc513067896bafd56301a3"
+ ],
+ "90-templates/quarterly-review.md": [
+  "9192be3ec248b86d828b7f3b01b4129e7525401e7a8c0809ec2509e006f2303b"
+ ],
+ "90-templates/retro.md": [
+  "f91a52ef125de5d3985723fa6cf34f1eed8a08d81957d90c4e98fb586808d1fe"
+ ],
+ "90-templates/runbook.md": [
+  "b56c81ec50e95f09efd01c803b422ef1f83cd31e2886e2e7a02e351c2d223f00"
+ ],
+ "90-templates/spec.md": [
+  "4bbe43bd0bf260311603db77f6a4988c3687e476142983cc6e3aa9c98417c425"
+ ],
+ "90-templates/team.md": [
+  "05e3a1979c6815c4d1d6bb167d04b03edafa82da61b57f81c58d37fb992af5ff"
+ ],
+ "90-templates/weekly-review.md": [
+  "958c8b68a1733dd2d9e88afe62fe8a9f65e6245c7e134b5ece9b449d91789752"
+ ],
+ "99-system/ai-workflows.md": [
+  "8838bd073a6c6cb83b293a1dc8b7efeacffc8eae0baa2a43156e0cf55f0502e2",
+  "67284ae49e76fdaf56497c43e37a2867e8b68be817fe3aa4bb2b9bd18e62c243"
+ ],
+ "99-system/conventions.md": [
+  "8bc93dfcc44270fec2f158e23d201c9079487c3a9e08451922a905d4da4a7d52",
+  "f092cb66a325eea1e9f7369e01412b889f756563d5e46be5c224ff4b9abdb774"
+ ],
+ "99-system/getting-started.md": [
+  "a45982cde9c6ae01bf6460d2acafa8d8fb7c2b62820766467b7658faaf37f017",
+  "f8477187baf46b338b52f20f7bb9f70605698f0a59dae8167a8fe157ea4cfc58"
+ ],
+ "99-system/ontology.yml": [
+  "4b9ae13fa263ca9803290c79c3ebfd98e69a8f67d7fdd99107b1e7a01727e07a",
+  "b0a762405d3c796a958d2c538fc51d13c94e8126fe652e04128bee356f295755",
+  "eeb22ebcb67e109a68aaa0d13076e60887fcab7100b674536020eff93ee7f9a4"
+ ],
+ "README.md": [
+  "90f6452ec18fa1a51d7f129b1f644828631cc2985a552bcec955c67d9858ff27",
+  "794af34a2b6b6be0256915a17123a067430feed01ba40a1d89caccf64167f015"
+ ],
+ "context.jsonld": [
+  "2e1a248fd8b6aa3aa85a2af841bad243c85ab29c7bf965579f60bd10c21461a0"
+ ]
+}

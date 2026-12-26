@@ -172,10 +172,33 @@ nothing. `--apply` does it, as one step:
   `--force` goes ahead and keeps your edited version.
 - **Can be repeated.** A second run finds nothing to do.
 
-It upgrades the kit's own formats, so far two things: the config moves from `.kit/config.yml` to the
-vault root, and the schema number is written or raised. Templates and system notes are not updated yet
-(#141). `config migrate` is the same step under its own name, and can also set aside an old config that
-a new one overrides.
+It does three things:
+
+- **The kit's formats:** the config moves from `.kit/config.yml` to the vault root, and the schema number
+  is written or raised. `config migrate` is that step on its own, and can also set aside an old config
+  that a new one overrides.
+- **`.gitignore`:** a vault without one gets the one `init` writes. An existing one gets the line `.kit/`
+  if it is missing, and nothing else.
+- **The kit's own files:** the templates, the notes in the system folder, `ontology.yml`, the Bases
+  views, `context.jsonld` and the vault's `README.md`. Your notes, the examples and Obsidian's settings are
+  never touched.
+
+| One of the kit's own files | What happens |
+|---|---|
+| you did not change it | it is updated |
+| you changed it, the kit did not | nothing |
+| you both changed it | yours stays, and the kit's version is written beside it as `<file>.kit-new`: take over what you want and delete it. You get each version once |
+| you deleted it | it stays deleted |
+| it is new in the kit | it is added |
+
+The lock file records what the kit last wrote, which is how it knows. For a vault made with a kit up to
+0.4 it compares with the released versions. Your handle (`human:you`) and line endings do not count as
+changes. A vault with [its own folder names](#folder-roles-your-own-folder-names) keeps its files as they
+are for now, since the kit's versions link to the numbered folders (#113).
+
+**Checked before it is written.** The result is put together in a private temporary folder and
+validated there. If `validate` would report an error it does not report now, nothing is written (`--force`
+goes ahead). New warnings are only shown.
 
 What a vault was before is kept in `.kit/upgrade/`, which git ignores, so only the machine that ran an
 upgrade can undo it; elsewhere, use git. It is a copy of the files that were changed: treat it like the
