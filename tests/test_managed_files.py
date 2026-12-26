@@ -204,6 +204,14 @@ class TheCheck(_Own):
         self.assertEqual(code, 0, out + err)
         self.assertNotIn("new from `validate`", out)
 
+    def test_the_copy_is_judged_like_the_vault_itself(self):
+        """A lock file left empty there made every vault look broken beforehand, which hides what is new."""
+        with tempfile.TemporaryDirectory(prefix="okf-kit-") as tmp:
+            copy = Path(tmp).resolve() / "v"
+            kitupgrade._copy_for_check(self.v, copy)
+            self.assertEqual(kitupgrade._findings(copy), kitupgrade._findings(self.v))
+            self.assertEqual(kitlib.vault_schema(copy), kitlib.vault_schema(self.v))
+
     def test_the_copy_it_judges_is_gone_afterwards_and_the_vault_untouched(self):
         self.ship(SYS)
         seen = []

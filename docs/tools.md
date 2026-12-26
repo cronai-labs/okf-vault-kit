@@ -158,6 +158,52 @@ when no vault is named, so a hook never gets a verdict on the kit's sample. As a
 `.git/hooks/pre-commit`: `uv run /path/to/okf-vault-kit/kit.py doctor --check --vault .` Plain `doctor`
 shows the same in rows and keeps its exit code.
 
+## Plain folder names
+
+`kit.py layout --to plain` renames the kit's folders from `05-people` to `people` and so on;
+`--to numbered` goes the other way. It is a dry run until you add `--apply`. Close Obsidian, stop any
+bridge and commit your own changes first.
+
+- **Renamed:** each folder that has the kit's other name. A folder with a name of your own stays. If the
+  new name is taken, nothing is written.
+- **Rewritten:** links and embeds, searches and views (`query`, `dataview`, `tasks` and `base` blocks,
+  `.base` files), files and wikilinks on canvases, Obsidian's daily-notes, templates, bookmarks and app
+  settings, and the kit config with its confidentiality rules and a `layout:` block.
+- **Added:** a rule in the vault's own `.gitignore` or `.gitattributes` that names an old folder gets the
+  same rule for the new name beside it. Both stay, also after going back: git and the tools that commit by
+  themselves then treat the folder the same under either name, at every moment. A run that fails or is
+  repaired leaves them as well.
+- **Going back to numbers:** `people` is also an ordinary word, so a plain name is replaced only where a
+  path is meant, as in `path:`, `FROM` or `inFolder()`. A column or collection called `projects` stays.
+- **Listed, not rewritten:** other lines that name an old folder, such as prose, code, scripts and plugin
+  settings. `--all` shows all of them. Lines of confidential files are only counted, unless you add
+  `--show-confidential`. Folders that start with `_` belong to a tool and are left out, and so are files
+  that are not text, and files over 2 MB that are not notes, views or canvases.
+- **What is hidden stays hidden.** Nothing is written if a confidentiality rule holds for the old name and
+  cannot be made to hold for the new one, or if git would treat the two names differently: leave one out
+  and not the other, or encrypt only one. That goes for a rule no file matches yet, for the rules of a
+  checkout the vault is in, and for a pattern with a backslash or a set in brackets that may name one of the
+  folders, which the kit does not work out. Not looked at: an ignore file that git's own settings name
+  (`core.excludesFile`), and the ignore lists of other tools, which are listed at most.
+- **Finish first:** a bridge's pending proposals that write into one of the folders (`kit.py proposals list`)
+  stop the rename, and so does a git submodule or worktree in one.
+- **Links in the file system** into a renamed folder would lead nowhere, so they stop it as well.
+
+Afterwards, run `kit.py agent-settings claude-code --apply` if you use it: its rules name the folders, and
+until then they protect the old names only. A scheduled VaultOre workflow in a renamed folder has to be
+approved again. `kit.py upgrade` does not update the templates and system notes of a vault with plain names yet.
+
+**On another computer**, `git pull` renames what git knows. Files it leaves out stay behind there in the old
+folder. Git still leaves them out, but the kit's confidentiality rules name the new folder only: move them
+over by hand.
+
+The vault then has schema 3, so a kit up to 0.4 refuses it. `kit.py upgrade --rollback` undoes it on the same
+machine, the schema included; only the added git rules stay. It keeps notes you wrote and lines you changed
+meanwhile, and it makes the same checks as the rename, so it stops as well where something would no longer be
+hidden. Names of confidential files are only counted, unless you add `--show-confidential`. Run
+`agent-settings` again after that too, and `kit.py validate`, which names links in new notes that need the
+old folder names.
+
 ## Upgrading a vault
 
 `kit.py upgrade --vault ~/Notes/vault` shows what a vault made with an older kit needs, and changes
@@ -292,7 +338,8 @@ uv run kit.py minutes recap.txt --title "Sync" [--keep-open]
 uv run kit.py examples remove [--dry-run]                                # delete the sample notes and repair what referred to them
 uv run kit.py policy export [--out FILE]                                 # what is confidential, as JSON
 uv run kit.py agent-settings claude-code [--apply | --check | --remove] [--allow-git]   # deny it to Claude Code's own tools
-uv run kit.py upgrade [--apply] [--rollback] [--force]                 # bring a vault made with an older kit to this one's formats
+uv run kit.py upgrade [--apply] [--rollback] [--force] [--show-confidential]  # bring a vault made with an older kit to this one's formats
+uv run kit.py layout --to plain|numbered [--apply] [--all] [--show-confidential]  # rename the kit's folders, and what points at them
 uv run kit.py config migrate [--apply] [--force]                         # move .kit/config.yml to .okf-vault-kit.yaml
 uv run mcp/vault_bridge.py --backend fs --vault ~/Notes/vault          # MCP server, headless
 uv run mcp/vault_bridge.py --backend cli --vault-name "vault"          # MCP server via official CLI

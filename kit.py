@@ -23,6 +23,7 @@
   python kit.py policy export [--out FILE]  what is confidential in the vault, as JSON
   python kit.py agent-settings claude-code [--apply|--check|--remove]   deny it to Claude Code's own tools, or allow only the open folders (docs/security.md §5)
   python kit.py upgrade [--apply] [--rollback]   bring a vault made with an older kit to this one's formats
+  python kit.py layout --to plain|numbered [--apply]   rename the folders, 05-people to people, and what points at them
   python kit.py config migrate [--apply] [--force]   move the kit config from .kit/config.yml to .okf-vault-kit.yaml
 
 Every command also runs as `uv run kit.py ...` with no manual dependency setup (inline script metadata above).
@@ -33,6 +34,7 @@ import argparse
 import contextlib
 import datetime as dt
 import fnmatch
+import functools
 import importlib.metadata
 import itertools
 import json
@@ -52,6 +54,7 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT))
 import kitagent  # noqa: E402
 import kitgraph  # noqa: E402
+import kitlayout  # noqa: E402
 import kitlib  # noqa: E402
 import kitproviders  # noqa: E402
 import kitrecon  # noqa: E402
@@ -1168,6 +1171,66 @@ def cmd_upgrade(args) -> int:
         return _refuse(str(exc))
 
 
+def cmd_layout(args) -> int:
+    """Rename a vault's folders to the plain or the numbered names, with everything that points at them (#113)."""
+    vault = _vault(args.vault, write=args.apply)
+    try:
+        plan, notes, left = kitlayout.plan(vault, args.to, args.show_confidential)
+        for note in notes:
+            print(note)
+        if plan is None:
+            print(f"nothing to do: no folder has the kit's {'numbered' if args.to == 'plain' else 'plain'} name")
+            return 0
+        errors, warnings = (kitupgrade.shown_findings(vault, f, plan.moves, args.show_confidential) for f in kitupgrade.check(vault, plan))
+        if errors:
+            print("`validate` would then report new errors:", *(f"  {e}" for e in errors[:10]), sep="\n")
+            return _refuse("nothing was written; look at the lines named above, and if nothing is wrong with them, please report this")
+        if args.apply:
+            kitupgrade.apply(vault, plan)
+    except kitupgrade.Refused as exc:
+        return _refuse(str(exc))
+    print("\n".join(_say(plan, args.apply)))
+    for w in warnings[:10]:
+        print(f"new from `validate` after this: {w}")
+    _left_over(left, args.all)
+    if not args.apply:
+        print("dry run: nothing written; add --apply to make these changes as one step, which `kit.py upgrade --rollback` undoes. "
+              "Close Obsidian and stop any bridge first, and commit your own changes if the vault is in git")
+        return 0
+    settings = kitagent.doctor_row(vault)[1]
+    if settings not in ("ok", "-"):
+        # First of all: until then the agent is denied the old names and may read the new ones.
+        print(f"left to do now: `kit.py agent-settings claude-code --apply`, since they still deny the old folder names ({settings})")
+    print("left to do: restart any running bridge; `kit.py index`; if you use qmd, `qmd update`")
+    for problem in _registered_bridges(vault)[0]:
+        print(f"left to do: {problem}")
+    print("if the vault is in git: git add -A -- . ':!.kit' && git commit")
+    print("undo: `kit.py upgrade --rollback`, on this machine; later, or on another one, "
+          f"`kit.py layout --to {'numbered' if args.to == 'plain' else 'plain'}`")
+    return 0
+
+
+def _left_over(left: list[tuple[str, int, str]], everything: bool) -> None:
+    """The old names that stay, by file: a few lines of each unless all are asked for."""
+    if not left:
+        return
+    files: dict[str, list[tuple[int, str]]] = {}
+    for rel, n, line in left:
+        if rel:
+            files.setdefault(rel, []).append((n, line))
+    if hidden := sum(not rel for rel, _, _ in left):
+        print(f"not rewritten and not shown: {hidden} line(s) in confidential files name an old folder (--show-confidential shows them)")
+    left = [x for x in left if x[0]]
+    if not left:
+        return
+    print(f"not rewritten, change by hand where it matters: {len(left)} line(s) in {len(files)} file(s) name an old folder")
+    for rel, lines in files.items():
+        for n, line in lines if everything else lines[:2]:
+            print(f"  {rel}:{n}  {line[:120]}")
+        if not everything and len(lines) > 2:
+            print(f"  {rel}  and {len(lines) - 2} more (--all lists them)")
+
+
 def _kept(kept: list[str]) -> None:
     for line in kept:
         print(f"kept your version of {line}")
@@ -1180,7 +1243,10 @@ def _upgrade(vault: Path, args) -> int:
                   "back.\ndry run: nothing written; --apply puts the vault back as it was before"
                   + (" and stops there" if args.rollback else ", then upgrades it"))
             return 1
-        _kept(kitupgrade.recover(vault, args.force))
+        rec, kept = kitupgrade.recover(vault, args.force, args.show_confidential, functools.partial(kitlayout.rules_back, vault))
+        _kept(kept)
+        for note in rec.notes:
+            print(note)
         print("put the vault back as it was before the interrupted upgrade")
         if args.rollback:
             return 0
@@ -1193,12 +1259,31 @@ def _upgrade(vault: Path, args) -> int:
             print("nothing to roll back: the kit has not upgraded this vault, or that was undone")
             return 0
         verb = "put back" if args.apply else "would put back"
-        kept = kitupgrade.rollback(vault, rec, args.force) if args.apply else []
+        rec.show = args.show_confidential
+        revise = functools.partial(kitlayout.taken_back, rec.moves) if rec.moves else None
+        guard = functools.partial(kitlayout.before_undo, vault, rec) if rec.moves else None
+        names = {c.rel: kitupgrade.shown(vault, c.rel, rec.moves, rec.show) for c in rec.changes}
+        # The preview refuses what the undo itself would; only an upgrade without renames has nothing more to check.
+        kept = kitupgrade.rollback(vault, rec, args.force, revise, guard, dry=not args.apply) if args.apply or rec.moves else []
+        for old, new in rec.moves:
+            print(f"{'renamed' if args.apply else 'would rename'} {new} back to {old}")
         for c in rec.changes:
-            print(f"{'removed' if args.apply else 'would remove'} {c.rel}" if c.before.data is None else f"{verb} {c.rel}")
+            if rec.moves and c.rel in kitupgrade.GIT_FILES:
+                print(f"{c.rel} keeps the rules for both names")
+            elif names[c.rel] is not None:
+                print(f"{'removed' if args.apply else 'would remove'} {c.rel}" if c.before.data is None else f"{verb} {c.rel}")
+        if hidden := sum(n is None for n in names.values()):
+            print(f"{verb} {hidden} confidential file(s) (--show-confidential names them)")
         print(f"{verb} {kitlib.LOCK_REL} as it was" if rec.lock_before.data is not None else
               f"{'removed' if args.apply else 'would remove'} {kitlib.LOCK_REL}")
         _kept(kept)
+        for note in rec.notes:
+            print(note)
+        if rec.moves and args.apply:
+            settings = kitagent.doctor_row(vault)[1]
+            if settings not in ("ok", "-"):
+                print(f"left to do now: `kit.py agent-settings claude-code --apply`, since they still name the other folder names ({settings})")
+            print("left to do: `kit.py index`; `kit.py validate` names any link in notes you wrote since that needs the old folder names")
         if not args.apply:
             print("dry run: nothing written; add --apply to undo the last upgrade")
         elif kitlib.vault_schema(vault).error:
@@ -2080,7 +2165,17 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rollback", action="store_true", help="undo the last upgrade instead, on the machine that ran it; a dry run unless --apply is given too")
     p.add_argument("--force", action="store_true", help="upgrade although `validate` would report new errors; with --rollback, put a file back although it was "
                         "edited since (the edited version is kept in .kit/upgrade/)")
+    p.add_argument("--show-confidential", action="store_true", help="with --rollback, name confidential files as well, instead of their number only")
     p.set_defaults(fn=cmd_upgrade)
+    p = sub.add_parser("layout", allow_abbrev=False, help="rename the vault's folders to the plain or the numbered names (dry run by default)",
+                       description="Rename the folders the kit knows between their numbered and plain names (a number and a dash in front, or not), and "
+                                   "rewrite the links, searches, views, Obsidian settings and the kit config that point at them. "
+                                   "Lists every other place that names an old folder. A folder with a name of your own stays.")
+    p.add_argument("--to", choices=kitlayout.TARGETS, required=True); p.add_argument("--vault")
+    p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")
+    p.add_argument("--all", action="store_true", help="list every line that is not rewritten, not only the first ones of each file")
+    p.add_argument("--show-confidential", action="store_true", help="show the lines of confidential files as well, instead of their number only")
+    p.set_defaults(fn=cmd_layout)
 
     args = ap.parse_args(argv)
     if args.cmd == "validate" and args.apply and not args.fix_aliases:

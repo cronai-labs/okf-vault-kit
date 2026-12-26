@@ -41,6 +41,7 @@ NOTE = "03-projects/website-relaunch"
 REFUSES = {
     "cmd_index": [["index"]],
     "cmd_log": [["log", "x"]],
+    "cmd_layout": [["layout", "--to", "plain"], ["layout", "--to", "plain", "--apply"]],
     "cmd_mcp_config": [["mcp-config"]],
     "cmd_policy_export": [["policy", "export"]],
     "cmd_agent_settings": [["agent-settings", "claude-code", *f] for f in ([], ["--check"], ["--apply"], ["--remove", "--apply"])],
