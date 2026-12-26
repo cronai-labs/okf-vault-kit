@@ -32,7 +32,8 @@ managed files, or what `.kit/` holds that is not rebuilt on demand) raises `SCHE
 `kitlib.py`, so that older kits refuse the vault instead of misreading it. Raise
 `OLDEST_READABLE_SCHEMA` as well when reading an unmigrated vault would be unsafe, and never raise
 `UNRECORDED_SCHEMA`: it is what a vault without a lock file is taken for. Ship the migration in the
-same release ([docs/tools.md](docs/tools.md#the-vaults-schema-version-and-one-health-check)).
+same release, as a function in `MIGRATIONS` in `kitupgrade.py`: it returns the files to change and touches
+nothing itself, it judges the vault and not a list of what ran before, and it is never removed ([docs/tools.md](docs/tools.md#the-vaults-schema-version-and-one-health-check)).
 
 ## Commits
 

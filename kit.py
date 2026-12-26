@@ -22,6 +22,7 @@
   python kit.py proposals list|show|apply|reject   human-in-the-loop writes from a --propose bridge (docs/security.md)
   python kit.py policy export [--out FILE]  what is confidential in the vault, as JSON
   python kit.py agent-settings claude-code [--apply|--check|--remove]   deny it to Claude Code's own tools, or allow only the open folders (docs/security.md §5)
+  python kit.py upgrade [--apply] [--rollback]   bring a vault made with an older kit to this one's formats
   python kit.py config migrate [--apply] [--force]   move the kit config from .kit/config.yml to .okf-vault-kit.yaml
 
 Every command also runs as `uv run kit.py ...` with no manual dependency setup (inline script metadata above).
@@ -41,7 +42,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import urllib.error
 import urllib.parse
 from pathlib import Path
@@ -55,6 +55,7 @@ import kitlib  # noqa: E402
 import kitproviders  # noqa: E402
 import kitrecon  # noqa: E402
 import kitredact  # noqa: E402
+import kitupgrade  # noqa: E402
 
 TEMPLATE_VAULT = ROOT / "vault"
 QMD_MASK = "{*.md,!(_*)/**/*.md}"   # every markdown file except the tool-private `_`-prefixed folders
@@ -1103,174 +1104,139 @@ def cmd_agent_settings(args) -> int:
     return 0
 
 
-# ---------------------------------------------------------------- config migrate (#135)
+# ---------------------------------------------------------------- upgrade (#141), config migrate (#135)
 
-# The two rules the vault .gitignore `init` wrote before #135 held for the config (#54), the comment
-# between them, and the one rule that replaces them now that `.kit/` is machine state only.
-_OLD_KIT_RULE, _OLD_KEEP_RULE, _NEW_KIT_RULE = ".kit/*", f"!{kitlib.LEGACY_CONFIG_REL}", ".kit/"
-_OLD_KEEP_COMMENT = "# except the kit config: confidential folders, path rules and open folders must reach every clone"
-_SET_ASIDE = f"{kitlib.LEGACY_CONFIG_REL}.migrated"
+def _say(plan: kitupgrade.Plan, done: bool) -> list[str]:
+    return [line for s in plan.steps for line in ([d if done else todo for d, todo in s.lines] + s.notes)]
 
 
-def _migrated_gitignore(text: str) -> str | None:
-    """The vault .gitignore with init's old `.kit/*` + `!.kit/config.yml` block as a plain `.kit/`,
-    or None when it holds no such block. Only those lines (and init's comment between them) change;
-    every other line, and every line ending, stays as it is."""
-    lines = text.splitlines(keepends=True)
-    bare = [ln.rstrip("\r\n") for ln in lines]
-    if _OLD_KIT_RULE not in bare or _OLD_KEEP_RULE not in bare:
-        return None
-    out = []
-    for i, (ln, b) in enumerate(zip(lines, bare, strict=True)):
-        if b == _OLD_KIT_RULE:
-            out.append(_NEW_KIT_RULE + ln[len(b):])
-        elif b == _OLD_KEEP_RULE or (b == _OLD_KEEP_COMMENT and i + 1 < len(bare) and bare[i + 1] == _OLD_KEEP_RULE):
-            continue
-        else:
-            out.append(ln)
-    return "".join(out)
+# A kit up to 0.3 reads only the old file, and with it gone applies no floors: not on a machine still on
+# that kit, a clone the push reaches, nor in a bridge started before the upgrade.
+_OLD_KITS = f"a kit up to 0.3 reads only {kitlib.LEGACY_CONFIG_REL} and applies no confidentiality floors once it is gone"
 
 
-def _write_bytes_atomic(path: Path, data: bytes, mode: int) -> None:
-    """Write `data` beside `path` and rename it into place, refusing (FileExistsError) when something
-    appeared at `path` meanwhile: a config is never written over."""
-    fd, tmp = tempfile.mkstemp(prefix=f".{path.name}.", dir=path.parent)
-    try:
-        with os.fdopen(fd, "wb") as fh:
-            fh.write(data)
-            fh.flush()
-            os.fsync(fh.fileno())
-        os.chmod(tmp, mode)
-        if kitlib._present(path):
-            raise FileExistsError(str(path))
-        os.replace(tmp, path)
-    except BaseException:
-        with contextlib.suppress(OSError):
-            os.unlink(tmp)
-        raise
+def _config_goes(plan: kitupgrade.Plan) -> bool:
+    return any(c.rel == kitlib.LEGACY_CONFIG_REL for c in plan.changes)
+
+
+def _git_hint(changed: list[str], removed: list[str]) -> str:
+    rm = f"git rm -q --cached --ignore-unmatch {' '.join(removed)} && " if removed else ""
+    return f"if the vault is in git, commit {'the move' if removed else 'it'}: {rm}git add {' '.join(changed)} && git commit"
+
+
+def _committable(plan: kitupgrade.Plan) -> tuple[list[str], list[str]]:
+    """(files to add, files to drop) of a plan, without what `.kit/` holds: machine state stays out of git."""
+    changed = [c.rel for c in plan.changes if c.after.data is not None and not c.rel.startswith(".kit/")]
+    return [*dict.fromkeys(sorted({kitlib.CONFIG_REL} & set(changed)) + [kitlib.LOCK_REL] + changed)], [
+        c.rel for c in plan.changes if c.after.data is None]
 
 
 def cmd_config_migrate(args) -> int:
     """Move the kit config from `.kit/config.yml` to `.okf-vault-kit.yaml` (#135); a dry run unless --apply.
 
-    The new file is in place before the old one goes, since a missing config means no floors. With
-    both there, the new one is in force: refused unless --force, which sets the old one aside as
-    `.kit/config.yml.migrated` (never deleted). An old file with the same bytes as the new one is what
-    a run stopped between those two steps leaves, and is removed. Init's old .gitignore block becomes
-    a plain `.kit/`. Last, the lock file records the schema this brings the vault to (#146), also when
-    nothing had to move, so an older vault gets one. A second run finds nothing to do. Like every writer, `--apply` refuses the kit's
-    own sample vault unless --vault names it; the dry run reads it, as other dry runs do.
+    The migration and the transaction are `kitupgrade`'s; this is the direct way to them, with --force for
+    a vault that has both files. Like every writer, `--apply` refuses the kit's own sample vault unless
+    --vault names it; the dry run reads it, as other dry runs do.
     """
     vault = _vault(args.vault, write=args.apply, any_schema=True)
-    schema = kitlib.vault_schema(vault)
-    if schema.unknown:
-        return _refuse(schema.error or "")
-    needed = kitlib.schema_needed(vault)      # of the config in force; one still at the old place is read after the move
-    record = not schema.recorded or schema.number < needed
-    new, old = vault / kitlib.CONFIG_REL, vault / kitlib.LEGACY_CONFIG_REL
-    has_new, has_old = kitlib._present(new), kitlib._present(old)
-    move = set_aside = drop_copy = False
-    if has_old:
-        if old.is_symlink() or not old.is_file():
-            return _refuse(f"{kitlib.LEGACY_CONFIG_REL} is a link or not a regular file; move it to {kitlib.CONFIG_REL} by hand")
-        if not has_new:
-            move = True
-        elif new.is_file() and not new.is_symlink() and new.read_bytes() == old.read_bytes():
-            drop_copy = True
-        elif not args.force:
-            return _refuse(f"both {kitlib.CONFIG_REL} and {kitlib.LEGACY_CONFIG_REL} exist; {kitlib.CONFIG_REL} is in "
-                           f"force and the old file is ignored. Compare them, then remove {kitlib.LEGACY_CONFIG_REL}, or "
-                           f"pass --force to set it aside as {_SET_ASIDE}")
-        elif kitlib._present(vault / _SET_ASIDE):
-            return _refuse(f"{_SET_ASIDE} exists already; move it away first, it is not written over")
-        else:
-            set_aside = True
-    gi = vault / ".gitignore"
-    gi_text = gi_note = None
-    # Any rule that re-includes the old file, in whatever shape; only init's exact block is rewritten.
-    keep = [b.strip() for b in _read_quietly(gi).splitlines()
-            if b.strip().startswith("!") and b.strip().rstrip("/").endswith(kitlib.LEGACY_CONFIG_REL)]
-    if keep:
-        by_hand = (f"replace {' and '.join(f'`{k}`' for k in keep)} and the rule above it that ignores what is in "
-                   f".kit/ with one `{_NEW_KIT_RULE}` by hand")
-        try:
-            if gi.is_symlink():
-                gi_note = f"kept .gitignore: it is a link, which a write would replace with a file; {by_hand}"
+    try:
+        plan = kitupgrade.plan(vault, args.force)
+        if plan is None or not any(s.lines for s in plan.steps):
+            where = (f"the config is at {kitlib.CONFIG_REL}" if kitlib._present(vault / kitlib.CONFIG_REL)
+                     else f"this vault has no {kitlib.CONFIG_REL}")
+            if plan is not None:
+                print(f"nothing to move: {where}, and no old {kitlib.LEGACY_CONFIG_REL} is left; {'; '.join(_say(plan, True))}")
             else:
-                gi_text = _migrated_gitignore(gi.read_bytes().decode("utf-8"))
-                if gi_text is None:
-                    gi_note = f"kept .gitignore: its rules for .kit/ are not the block `init` wrote; {by_hand}"
-        except (OSError, UnicodeDecodeError):
-            gi_note = f"kept .gitignore: it cannot be read as UTF-8; {by_hand}"
-    if not (move or set_aside or drop_copy or record or gi_text is not None):
-        where = (f"the config is at {kitlib.CONFIG_REL}" if has_new else f"this vault has no {kitlib.CONFIG_REL}")
-        if gi_note:
-            print(f"nothing to move: {where}, and no old {kitlib.LEGACY_CONFIG_REL} is left; {gi_note}")
-        else:
-            print(f"nothing to do: {where}, and no old {kitlib.LEGACY_CONFIG_REL} or .gitignore rule for it is left")
-        return 0
-    verb = (lambda done, todo: done) if args.apply else (lambda done, todo: f"would {todo}")
-    lines = []
-    if move:
-        lines.append(f"{verb('moved', 'move')} {kitlib.LEGACY_CONFIG_REL} to {kitlib.CONFIG_REL}, its bytes unchanged")
-    if drop_copy:
-        lines.append(f"{verb('removed', 'remove')} {kitlib.LEGACY_CONFIG_REL}: it holds the same bytes as "
-                     f"{kitlib.CONFIG_REL} (an earlier migrate stopped before removing it)")
-    if set_aside:
-        lines.append(f"{verb('set aside', 'set aside')} {kitlib.LEGACY_CONFIG_REL} as {_SET_ASIDE}, not deleted: "
-                     f"{kitlib.CONFIG_REL} is in force; delete it once you no longer need it")
-    if gi_text is not None:
-        lines.append(f"{verb('updated', 'update')} .gitignore: `{_OLD_KIT_RULE}` and `{_OLD_KEEP_RULE}` become "
-                     f"`{_NEW_KIT_RULE}`, the rest is unchanged")
-    if gi_note:
-        lines.append(gi_note)
-    if record:
-        lines.append(f"{verb('wrote', 'write')} {kitlib.LOCK_REL}: schema {needed}, so a kit that does not "
-                     "know this vault's formats refuses it; keep it in git, and leave writing it to the kit")
-    if move or drop_copy or set_aside:
-        # A kit up to 0.3 reads only the old file, and with it gone applies no floors: not on a machine
-        # still on that kit, a clone the push reaches, nor in a bridge started before the upgrade.
-        why = f"a kit up to 0.3 reads only {kitlib.LEGACY_CONFIG_REL} and applies no confidentiality floors once it is gone"
+                print(f"nothing to do: {where}, and no old {kitlib.LEGACY_CONFIG_REL} or .gitignore rule for it is left")
+            return 0
         if args.apply:
-            lines.append(f"now: restart any running bridge, which serves without floors until it reloads — {why}")
-            lines.append(f"before you push this: upgrade the kit on every machine and clone — {why}")
+            kitupgrade.apply(vault, plan)
+    except kitupgrade.Refused as exc:
+        return _refuse(str(exc))
+    lines = _say(plan, args.apply)
+    if _config_goes(plan):
+        if args.apply:
+            lines.append(f"now: restart any running bridge, which serves without floors until it reloads — {_OLD_KITS}")
+            lines.append(f"before you push this: upgrade the kit on every machine and clone — {_OLD_KITS}")
         else:
-            lines.append(f"before --apply: upgrade the kit on every machine and restart any running bridge — {why}")
+            lines.append(f"before --apply: upgrade the kit on every machine and restart any running bridge — {_OLD_KITS}")
+    print("\n".join(lines))
     if not args.apply:
-        print("\n".join(lines))
         print("dry run: nothing written; add --apply to make these changes")
         return 0
-    try:
-        if move:
-            _write_bytes_atomic(new, old.read_bytes(), old.stat().st_mode & 0o777)
-            old.unlink()
-        elif drop_copy:
-            old.unlink()
-        elif set_aside:
-            os.replace(old, vault / _SET_ASIDE)
-        if gi_text is not None:
-            kitagent.write_atomic(gi, gi_text)
-        if record:
-            _record_schema(vault, kitlib.schema_needed(vault))
-    except FileExistsError:
-        return _refuse(f"{kitlib.CONFIG_REL} appeared while this ran; nothing was moved. Run it again")
-    except OSError as exc:
-        return _refuse(f"could not finish ({exc.strerror or exc.__class__.__name__}); nothing is lost — run it again, "
-                       "it picks up where this stopped")
-    print("\n".join(lines))
-    if move or drop_copy or set_aside:
-        print(f"if the vault is in git, commit the move: git rm -q --cached --ignore-unmatch {kitlib.LEGACY_CONFIG_REL} "
-              f"&& git add {kitlib.CONFIG_REL} {kitlib.LOCK_REL}" + (" .gitignore" if gi.is_file() else "") + " && git commit")
-    elif record:
-        print(f"if the vault is in git, commit it: git add {kitlib.LOCK_REL} && git commit")
+    print(_git_hint(*_committable(plan)))
     return 0
 
 
-def _read_quietly(path: Path) -> str:
+def cmd_upgrade(args) -> int:
+    """Bring a vault to the formats this kit works on, as one step; a dry run unless --apply (#141)."""
+    vault = _vault(args.vault, write=args.apply, any_schema=True)
     try:
-        return path.read_text(encoding="utf-8", errors="replace")
-    except OSError:
-        return ""
+        return _upgrade(vault, args)
+    except kitupgrade.Refused as exc:
+        return _refuse(str(exc))
+
+
+def _kept(kept: list[str]) -> None:
+    for line in kept:
+        print(f"kept your version of {line}")
+
+
+def _upgrade(vault: Path, args) -> int:
+    if kitlib.vault_schema(vault).unfinished:
+        if not args.apply:
+            print("an upgrade of this vault is running or was interrupted, and every other command refuses it until it is put "
+                  "back.\ndry run: nothing written; --apply puts the vault back as it was before"
+                  + (" and stops there" if args.rollback else ", then upgrades it"))
+            return 1
+        _kept(kitupgrade.recover(vault, args.force))
+        print("put the vault back as it was before the interrupted upgrade")
+        if args.rollback:
+            return 0
+    if args.rollback:
+        schema = kitlib.vault_schema(vault)
+        if schema.unknown:                   # a newer kit's upgrade is that kit's to undo
+            return _refuse(schema.error or "")
+        rec = kitupgrade.last(vault)
+        if rec is None:
+            print("nothing to roll back: the kit has not upgraded this vault, or that was undone")
+            return 0
+        verb = "put back" if args.apply else "would put back"
+        kept = kitupgrade.rollback(vault, rec, args.force) if args.apply else []
+        for c in rec.changes:
+            print(f"{'removed' if args.apply else 'would remove'} {c.rel}" if c.before.data is None else f"{verb} {c.rel}")
+        print(f"{verb} {kitlib.LOCK_REL} as it was" if rec.lock_before.data is not None else
+              f"{'removed' if args.apply else 'would remove'} {kitlib.LOCK_REL}")
+        _kept(kept)
+        if not args.apply:
+            print("dry run: nothing written; add --apply to undo the last upgrade")
+        elif kitlib.vault_schema(vault).error:
+            print("this kit refuses the vault as it is now; use the older kit with it, or run `kit.py upgrade --apply` again")
+        return 0
+    plan = kitupgrade.plan(vault)
+    if plan is None or not any(s.lines for s in plan.steps):
+        print(f"nothing to do: the vault is at schema {kitlib.vault_schema(vault).number}, and has nothing this kit would change")
+        for line in _say(plan, True) if plan else []:
+            print(line)
+        return 0
+    if not args.apply:
+        print("\n".join(_say(plan, False)))
+        if _config_goes(plan):
+            print(f"before --apply: upgrade the kit on every machine and stop any running bridge — {_OLD_KITS}")
+        print("dry run: nothing written; add --apply to make these changes as one step, which --rollback undoes")
+        return 0
+    kitupgrade.apply(vault, plan)
+    print("\n".join(_say(plan, True)))
+    # What an upgrade cannot do from here: named, never changed.
+    print("left to do: restart any running bridge" + (f", before anything else — {_OLD_KITS}" if _config_goes(plan) else ""))
+    for problem in _registered_bridges(vault)[0]:
+        print(f"left to do: {problem}")
+    settings = kitagent.doctor_row(vault)[1]
+    if settings not in ("ok", "-"):
+        print(f"left to do: agent settings: {settings}")
+    print(_git_hint(*_committable(plan)))
+    print("undo: `kit.py upgrade --rollback`, on this machine")
+    return 0
 
 
 # ---------------------------------------------------------------- graph
@@ -2093,10 +2059,10 @@ def main(argv: list[str] | None = None) -> int:
                              ".gitignore `init` wrote (dry run by default)",
                         description=f"Move the vault's kit config from {kitlib.LEGACY_CONFIG_REL}, its old place, "
                                     f"to {kitlib.CONFIG_REL} at the vault root, keeping its bytes, and turn the "
-                                    f"`{_OLD_KIT_RULE}` and `{_OLD_KEEP_RULE}` rules `init` wrote into .gitignore into "
-                                    f"one `{_NEW_KIT_RULE}`. A dry run unless --apply is given. When both files exist, "
+                                    f"`{kitupgrade.OLD_KIT_RULE}` and `{kitupgrade.OLD_KEEP_RULE}` rules `init` wrote into .gitignore into "
+                                    f"one `{kitupgrade.NEW_KIT_RULE}`. A dry run unless --apply is given. When both files exist, "
                                     f"{kitlib.CONFIG_REL} is in force and this refuses unless --force, which sets the "
-                                    f"old file aside as {_SET_ASIDE}; an old file with the same bytes as the new one "
+                                    f"old file aside as {kitupgrade.SET_ASIDE}; an old file with the same bytes as the new one "
                                     "(what a run stopped halfway leaves) is removed without it. A second run says "
                                     f"there is nothing to do. It also writes {kitlib.LOCK_REL}, the vault's schema "
                                     "number, when there is none. Upgrade the kit on every machine and restart any running "
@@ -2104,8 +2070,18 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--vault")
     p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")
     p.add_argument("--force", action="store_true",
-                   help=f"with both files present, set {kitlib.LEGACY_CONFIG_REL} aside as {_SET_ASIDE} (never deleted)")
+                   help=f"with both files present, set {kitlib.LEGACY_CONFIG_REL} aside as {kitupgrade.SET_ASIDE} (never deleted)")
     p.set_defaults(fn=cmd_config_migrate)
+
+    p = sub.add_parser("upgrade", allow_abbrev=False, help="bring a vault to the formats this kit works on (dry run by default)",
+                       description="Bring a vault made with an older kit to the formats this one works on. Shows what it would do "
+                                   "unless --apply is given. The changes are made as one step: an error puts everything back, "
+                                   "and after an interruption the next --apply does. A second run finds nothing to do.")
+    p.add_argument("--vault")
+    p.add_argument("--apply", action="store_true", help="make the changes (default: show them)")
+    p.add_argument("--rollback", action="store_true", help="undo the last upgrade instead, on the machine that ran it; a dry run unless --apply is given too")
+    p.add_argument("--force", action="store_true", help="put a file back although it was edited since; the edited version is kept in .kit/upgrade/")
+    p.set_defaults(fn=cmd_upgrade)
 
     args = ap.parse_args(argv)
     if args.cmd == "validate" and args.apply and not args.fix_aliases:

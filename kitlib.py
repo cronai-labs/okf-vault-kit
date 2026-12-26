@@ -851,14 +851,15 @@ class VaultSchema:
     recorded: bool = False          # read from the lock file, not inferred
     kit: str = ""                   # the version that wrote it, "" when not recorded or not a version
     error: str | None = None
+    unfinished: bool = False        # an upgrade is running or was interrupted (#141)
 
     @property
     def unknown(self) -> bool:
-        """Newer than this kit, or not readable: no migration of this kit may touch the vault either."""
-        return self.number is None or self.number > SCHEMA_VERSION
+        """Newer than this kit, not readable, or half upgraded: no migration of this kit may touch the vault."""
+        return self.unfinished or self.number is None or self.number > SCHEMA_VERSION
 
 
-_LOCK_CACHE: dict[str, tuple[bytes, tuple[int, str] | None]] = {}
+_LOCK_CACHE: dict[str, tuple[bytes, tuple[int, str, bool] | None]] = {}
 
 
 def _unique_object(pairs: list[tuple[str, Any]]) -> dict[str, Any]:
@@ -895,8 +896,8 @@ def _parse_lock(raw: bytes) -> dict[str, Any]:
     return data
 
 
-def _recorded_schema(root: Path) -> tuple[int, str] | None:
-    """(number, kit version) from the lock file, or None when it cannot be used.
+def _recorded_schema(root: Path) -> tuple[int, str, bool] | None:
+    """(number, kit version, upgrade unfinished) from the lock file, or None when it cannot be used.
 
     Every predicate call asks, so the parsed result is cached, on the file's bytes and not on its stat:
     `"schema": 2` and `"schema": 3` have one size, and a rewrite within one tick of a coarse clock
@@ -913,7 +914,8 @@ def _recorded_schema(root: Path) -> tuple[int, str] | None:
     try:
         data = _parse_lock(raw)
         kit = data.get("kit")
-        found = (data["schema"], kit if isinstance(kit, str) and _KIT_VERSION_RE.fullmatch(kit) else "")
+        found = (data["schema"], kit if isinstance(kit, str) and _KIT_VERSION_RE.fullmatch(kit) else "",
+                 "upgrading" in data)
     except ValueError:
         found = None
     _LOCK_CACHE[str(root)] = (raw, found)
@@ -937,9 +939,12 @@ def vault_schema(root: Path) -> VaultSchema:
         return VaultSchema(None, True, error=(
             f"{LOCK_REL} cannot be read, so the kit cannot tell which schema this vault has; restore it from git, or, if "
             f"no newer kit ever wrote this vault, delete it and run `{CONFIG_MIGRATE} --apply`"))
-    number, kit = found
-    if number > SCHEMA_VERSION:
-        error: str | None = (f"this vault has schema {number}" + (f", written by kit {kit}" if kit else "") + f"; this kit "
+    number, kit, unfinished = found
+    if unfinished:
+        error: str | None = ("an upgrade of this vault is running or was interrupted; if none is running, `kit.py upgrade --apply` "
+                             "puts the vault back as it was and upgrades it again")
+    elif number > SCHEMA_VERSION:
+        error = (f"this vault has schema {number}" + (f", written by kit {kit}" if kit else "") + f"; this kit "
                              f"({KIT_VERSION}) knows schemas up to {SCHEMA_VERSION} — upgrade the kit")
     elif moved:
         error = moved
@@ -948,7 +953,7 @@ def vault_schema(root: Path) -> VaultSchema:
                  f"`{CONFIG_MIGRATE} --apply`")
     else:
         error = None
-    return VaultSchema(number, True, kit, error)
+    return VaultSchema(number, True, kit, error, unfinished)
 
 
 def schema_needed(root: Path) -> int:
