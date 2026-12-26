@@ -10,6 +10,7 @@ import shutil
 import stat
 import subprocess
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -109,12 +110,55 @@ class Rewriting(unittest.TestCase):
         return kitlayout.in_note(text, "a.md", moves)
 
     def test_git_rules(self):
-        for old, new in (("/05-people/\n", "/people/\n"), ("!05-people/ada.md  \r\n", "!people/ada.md  \r\n"), ("# 05-people/\n", "# 05-people/\n"),
-                         ("05-people/\nx\n", "05-people/\n/people/\nx\n"), ("05-people", "05-people\n/people\n"), ("05-people/\n/people/\n", "05-people/\n/people/\n"),
-                         ("a/05-people/\n", "a/05-people/\n")):
+        """A rule for the new name comes beside the old one, and none goes."""
+        for old, new in (("/05-people/\n", "/05-people/\n/people/\n"), ("!05-people/ada.md  \r\n", "!05-people/ada.md  \r\n!people/ada.md  \r\n"),
+                         ("# 05-people/\n", "# 05-people/\n"), ("05-people/\nx\n", "05-people/\n/people/\nx\n"), ("05-people", "05-people\n/people\n"),
+                         ("05-people/\n/people/\n", "05-people/\n/people/\n"), ("people/\n05-people\n", "people/\n05-people\n"),
+                         ("a/05-people/\n", "a/05-people/\n"), ("**/05-people/x/\n", "**/05-people/x/\n/people/x/\n"),
+                         ("/05-people/*\n!/05-people/a\n", "/05-people/*\n/people/*\n!/05-people/a\n!/people/a\n")):
             with self.subTest(old):
                 self.assertEqual(kitlayout.in_git_rules(old, MOVES), new)
-        self.assertEqual(kitlayout.in_git_rules('05-people/** filter=x\n"05-people/a b" -text\n', MOVES, True), 'people/** filter=x\n"people/a b" -text\n')
+                self.assertEqual(kitlayout.in_git_rules(new, MOVES), new, "a second time adds nothing")
+                self.assertIsNone(kitlayout._treated_differently(new.splitlines(), MOVES, False))
+        self.assertEqual(kitlayout.in_git_rules('05-people/** filter=x\n"05-people/a b" -text\n', MOVES, True),
+                         '05-people/** filter=x\npeople/** filter=x\n"05-people/a b" -text\n"people/a b" -text\n')
+
+    def test_what_git_would_treat_differently(self):
+        for text, attributes, same in (
+                ("/0?-people/\n", False, False), ("/0?-people/\npeople/\n", False, True), ("/0[0-9]-people/\n/people/\n", False, True), ("p*\n", False, False),
+                ("*\n!people/\n", False, False), ("05-people/\n!people/\n", False, False), ("05-people/*\n!05-people/a\n!people/a\npeople/*\n", False, False),
+                ("*.md\n*.py[cod]\n[Bb]in/\n\\#x\n", False, True),
+                ("05-people/** filter=x\npeople/** -text\n", True, False), ("05-people/** a\n05-people/** -a\npeople/** -a\npeople/** a\n", True, False)):
+            with self.subTest(text):
+                self.assertEqual(kitlayout._treated_differently(text.splitlines(), {"05-people": "people"}, attributes) is None, same)
+        for text in ("/[[:digit:]][[:digit:]]-people/", "/0[^0]-people/", "/0[!0]-people/", "/05\\-people/"):
+            with self.subTest(text), self.assertRaises(kitlayout._Unclear):
+                kitlayout._treated_differently([text], {"05-people": "people"}, False)
+
+    def test_words_in_a_query_stay(self):
+        back = {new: old for old, new in MOVES.items()}
+        for old, new in (('TABLE from, to AS "projects" FROM "people"', 'TABLE from, to AS "projects" FROM "05-people"'),
+                         ('TABLE x WHERE note = "mail from" OR kind = "projects"',) * 2, ('TABLE x WHERE note = "mail from " OR kind = "projects"',) * 2,
+                         ('LIST FROM #a and ("people" or -"projects/x")\nSORT "people"', 'LIST FROM #a and ("05-people" or -"03-projects/x")\nSORT "people"'),
+                         ('> LIST\n> from "people"\n> or "projects"\n> WHERE a > "projects"', '> LIST\n> from "05-people"\n> or "03-projects"\n> WHERE a > "projects"')):
+            with self.subTest(old):
+                self.assertEqual(kitlayout.in_query(old, back), new)
+        self.assertEqual(kitlayout.in_strings('{"userIgnoreFilters": ["/[0-9]/", "people/"]}', back), '{"userIgnoreFilters": ["/[0-9]/", "05-people/"]}')
+
+    def test_an_undone_edit(self):
+        """Lines nobody touched are what they were, also one that is the user's own word; and a long note takes no minutes."""
+        was = 'a\n```query\npath:people\n```\n[x](05-people/a.md)\n'
+        wrote = 'a\n```query\npath:people\n```\n[x](people/a.md)\n'
+        def undo(now: str, was: str = was, wrote: str = wrote) -> str:
+            change = kitupgrade.Change("n.md", kitupgrade.State(was.encode()), kitupgrade.State(wrote.encode()))
+            return kitlayout.taken_back([("05-people", "people")], change, now.encode()).decode()
+        self.assertEqual(undo(wrote + "[y](people/b.md)\n"), was + "[y](05-people/b.md)\n")
+        self.assertEqual(undo("new\n" + wrote), "new\n" + was)
+        self.assertEqual(undo(""), "")
+        long_was, long = ("".join(f"[x]({f}/a.md)\n\ntext\n" for _ in range(8000)) for f in ("05-people", "people"))
+        start = time.monotonic()
+        self.assertEqual(undo("new\n" + long.replace("text", "mine", 1) + "end\n", long_was, long), "new\n" + long_was.replace("text", "mine", 1) + "end\n")
+        self.assertLess(time.monotonic() - start, 10)
 
     def test_line_endings_stay(self):
         self.assertEqual(self.note("a\r\n[x](../05-people/a.md)\r\n```query\r\npath:\"05-people\"\r\n```\r\n"),
@@ -256,16 +300,104 @@ class TheCommand(_Vault):
         git("init", "-q")
         self.assertEqual(self.layout("plain", "--apply")[0], 0)
         self.assertIn("people/x.md", git("check-ignore", "people/x.md"))
+        self.assertIn("05-people/x.md", git("check-ignore", "05-people/x.md"), "another clone still has files there")
         self.assertIn("filter: secret", git("check-attr", "filter", "projects/x.md"))
-        self.assertEqual(self.upgrade("--rollback", "--apply")[0], 0)
+        for name, rule in ((".gitignore", "/meetings/\n"), (".gitattributes", "archive/** filter=secret\n")):      # new since
+            write(self.v, name, (self.v / name).read_text(encoding="utf-8") + rule)
+        code, out, err = self.upgrade("--rollback", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertIn(".gitignore keeps the rules for both names", out)
+        for rel in ("05-people/x.md", "02-meetings/x.md"):
+            self.assertIn(rel, git("check-ignore", rel))
+        for rel in ("03-projects/x.md", "09-archive/x.md"):
+            self.assertIn("filter: secret", git("check-attr", "filter", rel))
         for where, rule in ((".gitignore", "/0?-people/"), (".git/info/exclude", "05-people/"), (".git/info/attributes", "05-people/** filter=x")):
             with self.subTest(where):
                 kept = (self.v / where).read_text(encoding="utf-8") if (self.v / where).exists() else ""
                 write(self.v, where, rule + "\n")
-                self.refused("git would treat")
+                self.refused("treat what is in it differently")
                 write(self.v, where, f"{rule}\n{rule.replace('0?-', '').replace('05-', '')}\n")
                 self.assertEqual(self.layout("plain")[0], 0)
                 write(self.v, where, kept)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_git_rules_after_a_byte_order_mark(self):
+        self.as_0_4()
+        for name, rules in ((".gitignore", "/05-people/\r\n.kit/\r\n"), (".gitattributes", "05-people/** filter=secret\n")):
+            (self.v / name).write_bytes(b"\xef\xbb\xbf" + rules.encode())
+        subprocess.run(["git", "init", "-q"], cwd=self.v, check=True)
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        self.assertTrue((self.v / ".gitignore").read_bytes().startswith(b"\xef\xbb\xbf/05-people/\r\n/people/\r\n"))
+        for probe, says in ((("check-ignore", "people/x.md"), "people/x.md"), (("check-attr", "filter", "people/x.md"), "filter: secret")):
+            self.assertIn(says, subprocess.run(["git", *probe], cwd=self.v, capture_output=True, text=True, check=False).stdout)
+
+    def test_a_git_rule_the_kit_cannot_read_stops_it(self):
+        self.as_0_4()
+        write(self.v, ".gitignore", ".kit/\n/[[:digit:]]5-people/\n")
+        self.refused("cannot tell")
+        write(self.v, ".gitignore", ".kit/\n")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        write(self.v, ".gitignore", ".kit/\n/p[^x]ople/\n")
+        before = tree(self.v)
+        for flags in ((), ("--apply",)):
+            code, _, err = self.upgrade("--rollback", *flags)
+            self.assertEqual((code, tree(self.v) == before), (2, True))
+            self.assertIn("cannot tell", err)
+
+    def test_undo_checks_the_trash_and_links_as_well(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        write(self.v, ".trash/people/gone.md", NOTE)
+        self.assertIn("empty the trash", self.upgrade("--rollback", "--apply")[2])
+        self.assertTrue(kitlib.confidential_floor(self.v, ".trash/people/gone.md"))
+        (self.v / ".trash/people").rename(self.v / ".trash/05-people")
+        if kit.os.name != "nt":
+            (self.v / "_tool").mkdir()
+            (self.v / "_tool/l").symlink_to("../people")
+            self.assertIn("is a link into people", self.upgrade("--rollback", "--apply")[2])
+            (self.v / "_tool/l").unlink()
+        code, _, err = self.upgrade("--rollback", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertTrue(kitlib.confidential_floor(self.v, ".trash/05-people/gone.md"))
+
+    def test_names_of_confidential_files_are_not_shown(self):
+        self.as_0_4("confidentiality:\n  confidential_folders: [05-people]\n")
+        write(self.v, "05-people/anna.md", NOTE + "[p](../03-projects/projects.md)\n")
+        write(self.v, "03-projects/dora.md", NOTE.replace("title", "sensitivity: confidential\ntitle").replace("type: note", "type: note\nore: true\nschedule: daily") + "[p](../05-people/anna.md)\n")
+        (self.v / "05-people/latin.md").write_bytes(b"\xff")
+        said = self.layout("plain")[1] + self.layout("plain", "--apply")[1] + self.upgrade("--rollback")[1]
+        self.assertNotRegex(said, "anna|dora|latin")
+        self.assertRegex(said, r"would put back \d+ confidential file")
+        self.assertRegex(self.upgrade("--rollback", "--show-confidential")[1], "(?s)people/anna.*projects/dora|projects/dora.*people/anna")
+        write(self.v, "people/anna.md", (self.v / "people/anna.md").read_text(encoding="utf-8") + "MINE\n")
+        code, out, err = self.upgrade("--rollback", "--apply")
+        self.assertEqual(code, 0, err)
+        self.assertNotRegex(out, "anna|dora|latin")
+        self.assertIn("your changes stay in 1 confidential file", out)
+
+    def test_configs_in_other_forms(self):
+        self.as_0_4()
+        for config in ("\ufeffconfidentiality:\n  confidential_folders: [05-people]\n", '"confidentiality":\n  confidential_folders: [05-people]\n',
+                                    "confidentiality:\n  confidential_folders: [' 05-people']\n", "confidentiality:\n  confidential_folders:\n    - 05-people\n    - people\n"):
+            with self.subTest(config):
+                write(self.v, NEW, config)
+                plan, _, _ = kitlayout.plan(self.v, "plain")
+                text = next(c.after.data for c in plan.changes if c.rel == NEW).decode("utf-8")
+                self.assertEqual(text.startswith("\ufeff"), config.startswith("\ufeff"))
+                self.assertTrue(kitlib.parse_confidentiality(kitlib.yaml.safe_load(text)).covers("people/x.md"))
+
+    def test_an_open_folder_further_down(self):
+        self.as_0_4("confidentiality:\n  open_folders: [03-projects, people/public]\n")
+        self.refused("would be opened")
+
+    def test_a_folder_comes_back_as_it_was_spelt(self):
+        self.as_0_4()
+        (self.v / "05-people").rename(self.v / "05-People")
+        if not (self.v / "05-people").is_dir():
+            self.skipTest("two different names on this disk")
+        self.assertEqual(self.layout("plain", "--apply")[0], 0)
+        self.assertEqual(self.upgrade("--rollback", "--apply")[0], 0)
+        self.assertIn("05-People", [p.name for p in self.v.iterdir()])
 
     def test_a_rule_of_a_checkout_the_vault_is_in(self):
         self.as_0_4()
@@ -331,7 +463,8 @@ class TheCommand(_Vault):
         (self.v / "03-projects/shut.md").chmod(0)
         code, out, err = self.layout("plain", "--apply")
         self.assertEqual(code, 0, err)
-        self.assertIn("not looked at: projects/shut.md cannot be read", out)
+        self.assertIn("not looked at: a confidential file (--show-confidential names it) cannot be read", out, "nobody knows what it is")
+        self.assertIn("not looked at: templates/shut.md cannot be read", self.layout("numbered", "--show-confidential")[1].replace("03-projects", "templates"))
 
     @unittest.skipIf(kit.os.name == "nt", "a link needs a permission there")
     def test_a_link_that_would_lead_nowhere_stops_it(self):
@@ -463,6 +596,58 @@ class StoppedAnywhere(unittest.TestCase):
                         self.assertGreater(at, 5, "it was stopped at the renames and the writes")
                         break
                 self.assertTrue(got_through)
+
+    @unittest.skipUnless(shutil.which("git"), "needs git")
+    def test_git_never_sees_the_folder_on_the_way(self):
+        """git does not know that a rename is under way, so what it leaves out has to be right at every step."""
+        write(self.v, ".gitignore", ".kit/\n/05-people/\n")
+        subprocess.run(["git", "init", "-q"], cwd=self.v, check=True)
+
+        def hidden(when: str) -> None:
+            seen = subprocess.run(["git", "status", "--porcelain", "-uall"], cwd=self.v, capture_output=True, text=True, check=True).stdout
+            self.assertNotIn("ada.md", seen, when)
+
+        def up():
+            return main("layout", "--to", "plain", "--apply", "--vault", str(self.v))
+
+        def back():
+            return main("upgrade", "--rollback", "--apply", "--vault", str(self.v))
+        for act in (up, back):
+            for at in range(12):
+                if act is back:
+                    self.assertEqual(up()[0], 0)
+                through = self.stopped(at, True, Killed, act) is not None
+                hidden(f"{act.__name__} killed at {at}")
+                if kitlib.vault_schema(self.v).unfinished:
+                    self.stopped(2, True, Killed, back)
+                    hidden("the repair killed as well")
+                    self.assertEqual(back()[0], 0)
+                    hidden("repaired")
+                if (self.v / "people").exists():
+                    self.assertEqual(back()[0], 0)
+                self.assertTrue((self.v / "05-people/ada.md").exists())
+                if through:
+                    break
+            self.assertTrue(through)
+
+    def test_two_edits_are_both_kept(self):
+        """Two edited notes of one name, and the repair is stopped and repeated: neither copy is written over."""
+        write(self.v, "05-people/x.md", NOTE + "[p](../03-projects/p.md)\n")
+        write(self.v, "03-projects/x.md", NOTE + "[p](../05-people/ada.md)\n")
+
+        def up():
+            return main("layout", "--to", "plain", "--apply", "--vault", str(self.v))
+
+        def repair():
+            return main("upgrade", "--rollback", "--force", "--apply", "--vault", str(self.v))
+        self.stopped(3, False, Killed, up)
+        self.assertTrue((self.v / "people").exists())
+        write(self.v, "people/x.md", "MY PEOPLE")
+        write(self.v, "projects/x.md", "MY PROJECTS")
+        self.stopped(3, True, Killed, repair)
+        self.assertEqual(repair()[0], 0)
+        kept = {p.read_text(encoding="utf-8") for p in (self.v / kitupgrade.DATA_REL).rglob("edited-*")}
+        self.assertEqual(kept, {"MY PEOPLE", "MY PROJECTS"})
 
     def test_repair_goes_by_what_is_there(self):
         """Killed after the writes, then a folder was renamed or removed by hand: it is still put back, or refused."""

@@ -5,8 +5,9 @@ before and after. `apply` then makes those changes as one transaction:
 
   1. the content of every file before and after goes to `.kit/upgrade/<id>/`
   2. the lock file gets an `upgrading` key: from here on every command and bridge refuses the vault
-  3. folders are renamed, if the plan has any (#113); then each file is compared with what the plan saw, written beside itself and renamed into place;
-     deletions come last, so a config is never missing while its new place is still empty
+  3. folders are renamed, if the plan has any (#113), after git's own rules know both names; then each file is compared with
+     what the plan saw, written beside itself and renamed into place; deletions come last, so a config is never missing
+     while its new place is still empty
   4. the lock file is replaced by its final text, without that key: the one step that completes it
 
 An error on the way puts everything back. A run that was killed leaves the key in place, and the next
@@ -45,6 +46,9 @@ RECORD = "record.json"
 # In the lock file while an upgrade runs. Kit 0.4.0 does not know the `upgrading` key, but it refuses a schema
 # number it does not know, and so stays away from a half upgraded vault as well.
 BUSY_SCHEMA = 999_999
+# What git leaves out or encrypts. Where folders are renamed, these know both names before the first rename and as long as
+# a folder can have either: git and the tools that commit by themselves do not know that a run is under way.
+GIT_FILES = (".gitignore", ".gitattributes")
 _ID = re.compile(r"[0-9]{8}T[0-9]{6}-[0-9a-f]{8}")
 
 
@@ -118,6 +122,28 @@ class Names(dict[str, str]):
         """What a file or folder of the vault is called after the renames."""
         top, sep, rest = rel.partition("/")
         return (self[top] if top in self else top) + sep + rest      # noqa: SIM401 (`get` knows one spelling only)
+
+
+def shown(root: Path, rel: str, moves: list[tuple[str, str]], show: bool = False) -> str | None:
+    """`rel` for a message, or None when it is the name of a confidential file and `show` is off. While folders are
+    being renamed the file and the rule for it may have different names, so it is judged by both."""
+    if show or not moves:                                # without renames only the kit's own files are touched
+        return rel
+    top, sep, rest = rel.partition("/")
+    also = {**dict(moves), **{new: old for old, new in moves}}
+    both = [rel, *([also[top] + sep + rest] if sep and top in also else [])]
+    if any(kitlib.confidential_floor(root, r) is not False for r in both):
+        return None
+    there = next((r for r in both if (root / r).is_file()), None)
+    if there is None:
+        return None if rel.endswith(".md") else rel      # what it said about itself is gone with it
+    return rel if kitlib.own_confidentiality(root, there) is False else None
+
+
+def listed(names: list[str | None]) -> str:
+    """Names for a message, the confidential ones (None) as a number."""
+    open_, hidden = [n for n in names if n is not None], sum(n is None for n in names)
+    return _some([*open_, *([f"{hidden} confidential file(s), which --show-confidential names"] if hidden else [])])
 
 
 class View:
@@ -243,9 +269,13 @@ class Record:
     new_folders: list[str]
     moves: list[tuple[str, str]] = field(default_factory=list)
     notes: list[str] = field(default_factory=list)      # what an undo has to tell the user; not saved
+    show: bool = False                                  # name confidential files in messages; not saved
 
     def folder(self, root: Path) -> Path:
         return _path(root, f"{DATA_REL}/{self.id}")
+
+    def named(self, root: Path, rels: list[str]) -> str:
+        return listed([shown(root, rel, self.moves, self.show) for rel in rels])
 
     def save(self, root: Path) -> None:
         folder = self.folder(root)
@@ -336,11 +366,12 @@ def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False
     now = {c.rel: read_state(root, where(c.rel)) for c in changes}
     edited = [c for c in changes if now[c.rel].data not in (c.before.data, c.after.data)]
     if edited and not force:
-        raise Refused(f"{_some([where(c.rel) for c in edited])} changed since the upgrade started; look at it, then add --force to "
+        raise Refused(f"{rec.named(root, [where(c.rel) for c in edited])} changed since the upgrade started; look at it, then add --force to "
                       f"put back the version from before (yours is kept in {DATA_REL}/{rec.id}/)")
     kept = _keep(root, rec, [(where(c.rel), now[c.rel]) for c in edited])
-    # What was there comes back before what was new goes, for the same reason as in `_run`.
-    for c in sorted(changes, key=lambda c: c.before.data is None):
+    # What was there comes back before what was new goes, and git's rules last of all, for the same reasons as in `_run`.
+    late = [c for c in changes if rec.moves and c.rel in GIT_FILES]
+    for c in sorted((c for c in changes if c not in late), key=lambda c: c.before.data is None):
         if now[c.rel].data != c.before.data:
             put(root, where(c.rel), c.before)
     for rel in sorted(rec.new_folders, key=len, reverse=True):
@@ -352,6 +383,9 @@ def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False
         if not _is_there(root, old):
             _path(root, old).mkdir()
             rec.notes.append(f"{old} was gone; it is there again, empty")
+    for c in late:
+        if now[c.rel].data != c.before.data:
+            put(root, c.rel, c.before)
     put(root, kitlib.LOCK_REL, rec.lock_before)
     if not kept:
         _forget(root, rec)
@@ -359,18 +393,24 @@ def _restore(root: Path, rec: Record, changes: list[Change], force: bool = False
 
 
 def _keep(root: Path, rec: Record, edited: list[tuple[str, State]]) -> list[str]:
+    """Save edited files in the record's folder. Named by what is in them, so a second try never writes over another one."""
     kept = []
-    for n, (name, now) in enumerate(edited):
+    for name, now in edited:
         if now.data is not None:
-            rel = f"{DATA_REL}/{rec.id}/edited-{n}-{PurePosixPath(name).name}"
+            folder = f"{DATA_REL}/{rec.id}"
+            rel = f"{folder}/edited-{hashlib.sha256(now.data).hexdigest()[:12]}-{PurePosixPath(name).name}"
             put(root, rel, now)
-            kept.append(f"{name} as {rel}")
+            kept.append(f"{name} as {rel}" if shown(root, name, rec.moves, rec.show) else f"a confidential file in {folder}/")
     return kept
 
 
 def _forget(root: Path, rec: Record) -> None:
+    """Remove the record of a run, unless it holds a file someone edited, also one an earlier try put there."""
     with contextlib.suppress(OSError, Refused):
-        shutil.rmtree(rec.folder(root))
+        if any(rec.folder(root).glob("edited-*")):
+            rec.notes.append(f"edited files from an earlier try are kept in {DATA_REL}/{rec.id}/")
+        else:
+            shutil.rmtree(rec.folder(root))
 
 
 def _run(root: Path, changes: list[Change], lock_before: State, lock_after: Callable[[str], State],
@@ -384,7 +424,7 @@ def _run(root: Path, changes: list[Change], lock_before: State, lock_after: Call
     for c in [*changes, Change(kitlib.LOCK_REL, lock_before, ABSENT)]:
         top, sep, rest = c.rel.partition("/")
         if read_state(root, back.get(top, top) + sep + rest).data != c.before.data:
-            raise Refused(f"{c.rel} changed while this ran; nothing was written. Run it again")
+            raise Refused(f"{listed([shown(root, c.rel, moves)])} changed while this ran; nothing was written. Run it again")
     folders = {p.as_posix() for c in changes if c.after.data is not None for p in PurePosixPath(c.rel).parents
                if p.as_posix() != "." and p.parts[0] not in back and not (root / p).exists()}
     rec = Record(run, changes, lock_before, lock_after(run), sorted(folders), moves)
@@ -392,13 +432,18 @@ def _run(root: Path, changes: list[Change], lock_before: State, lock_after: Call
     done: list[Change] = []
     try:
         put(root, kitlib.LOCK_REL, _lock_state({**_lock_data(lock_before), "schema": BUSY_SCHEMA, "upgrading": run}, lock_before.mode))
+        first = [c for c in changes if moves and c.rel in GIT_FILES]
+
+        def write(these: list[Change]) -> None:
+            for c in sorted(these, key=lambda c: c.after.data is None):
+                if read_state(root, c.rel).data != c.before.data:
+                    raise Refused(f"{rec.named(root, [c.rel])} changed while this ran; the vault is as it was. Run it again")
+                done.append(c)
+                put(root, c.rel, c.after)
+        write(first)
         for old, new in moves:
             rename(root, old, new)
-        for c in sorted(changes, key=lambda c: c.after.data is None):
-            if read_state(root, c.rel).data != c.before.data:
-                raise Refused(f"{c.rel} changed while this ran; the vault is as it was. Run it again")
-            done.append(c)
-            put(root, c.rel, c.after)
+        write([c for c in changes if c not in first])
         put(root, kitlib.LOCK_REL, rec.lock_after)
     except BaseException as exc:
         try:
@@ -429,11 +474,12 @@ def apply(root: Path, plan: Plan) -> Record:
         return _run(root, plan.changes, plan.lock_before, final, plan.moves)
 
 
-def recover(root: Path, force: bool = False) -> tuple[Record, list[str]]:
+def recover(root: Path, force: bool = False, show: bool = False) -> tuple[Record, list[str]]:
     """Put a vault whose upgrade did not finish back to what it was before it. (its record, what --force moved aside)"""
     root = Path(root).resolve()
     with _only_one(root):
         rec = Record.load(root, _lock_data(read_state(root, kitlib.LOCK_REL)).get("upgrading"))
+        rec.show = show
         return rec, _restore(root, rec, rec.changes, force)
 
 
@@ -445,8 +491,12 @@ def last(root: Path) -> Record | None:
 
 
 def rollback(root: Path, rec: Record, force: bool = False,
-             revise: Callable[[Change, bytes], bytes | None] | None = None) -> list[str]:
-    """Undo a finished upgrade: the same transaction, the other way round.
+             revise: Callable[[Change, bytes], bytes | None] | None = None,
+             guard: Callable[[list[tuple[str, str]]], list[Change]] | None = None, dry: bool = False) -> list[str]:
+    """Undo a finished upgrade: the same transaction, the other way round. `dry` stops before the first write.
+
+    With folders to rename back, `guard` gets them as (now, then), refuses what would no longer be protected and
+    returns the changes to git's rules, which are never put back to what they were: they keep both names.
 
     A file edited since is refused without `force`, which puts the old version back and keeps the edited one.
     Before that, `revise` (for a change that only rewrote paths) may take the change out of the edited text."""
@@ -455,9 +505,10 @@ def rollback(root: Path, rec: Record, force: bool = False,
         where = _where(root, rec.moves)
         _renamed(root, rec.moves)
         now = {rel: read_state(root, where(rel)) for rel in [*(c.rel for c in rec.changes), kitlib.LOCK_REL]}
-        then = {c.rel: c.before for c in rec.changes}
-        edited = []
-        for c in rec.changes:
+        changes = [c for c in rec.changes if not (rec.moves and c.rel in GIT_FILES)]
+        then = {c.rel: c.before for c in changes}
+        edited, mine = [], []
+        for c in changes:
             data = now[c.rel].data
             # A `.kit-new` that is gone was merged and deleted, as asked: no edit to lose.
             if data == c.after.data or (c.rel.endswith(NEW_SUFFIX) and data is None):
@@ -466,14 +517,16 @@ def rollback(root: Path, rec: Record, force: bool = False,
                 then[c.rel] = ABSENT                     # deleted since, and stays so
             elif revise and data is not None and (new := revise(c, data)) is not None:
                 then[c.rel] = State(new, now[c.rel].mode)
-                rec.notes.append(f"kept your changes in {where(c.rel)}")
+                mine.append(where(c.rel))
             else:
                 edited.append(c)
+        rec.notes += [f"your changes stay in {rec.named(root, mine)}"] if mine else []
         names = [c.rel for c in edited] + ([kitlib.LOCK_REL] if now[kitlib.LOCK_REL].data != rec.lock_after.data else [])
         if names and not force:
-            raise Refused(f"{_some(names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
+            raise Refused(f"{rec.named(root, names)} changed since that upgrade, and undoing it would lose the change; add --force to undo "
                           f"it anyway (your version is kept in {DATA_REL}/{rec.id}/)")
-        kept = _keep(root, rec, [(c.rel, now[c.rel]) for c in edited])
+        if rec.moves and any(c.rel == kitlib.CONFIG_REL for c in edited):
+            rec.notes.append(f"{kitlib.CONFIG_REL} is the one from before again: a confidentiality rule you added since is only in the kept version")
         was = {new: old for old, new in rec.moves}
         # A folder that is gone, or has its old name again, is not in the way of the others.
         back_again = [(new, old) for old, new in rec.moves if _is_there(root, new)]
@@ -483,7 +536,12 @@ def rollback(root: Path, rec: Record, force: bool = False,
         def before(rel: str) -> str:
             top, sep, rest = rel.partition("/")
             return was.get(top, top) + sep + rest if sep else rel
-        back = _run(root, [Change(before(c.rel), now[c.rel], then[c.rel]) for c in rec.changes if now[c.rel].data != then[c.rel].data],
+        git = guard(back_again) if guard and rec.moves else []
+        if dry:
+            return []
+        kept = _keep(root, rec, [(c.rel, now[c.rel]) for c in edited])
+        back = _run(root, [*(c for c in git if c.before.data != c.after.data),
+                           *(Change(before(c.rel), now[c.rel], then[c.rel]) for c in changes if now[c.rel].data != then[c.rel].data)],
                     now[kitlib.LOCK_REL], lambda _run: rec.lock_before, back_again)
         for rel in sorted(rec.new_folders, key=len, reverse=True):
             with contextlib.suppress(OSError):

@@ -1243,7 +1243,7 @@ def _upgrade(vault: Path, args) -> int:
                   "back.\ndry run: nothing written; --apply puts the vault back as it was before"
                   + (" and stops there" if args.rollback else ", then upgrades it"))
             return 1
-        rec, kept = kitupgrade.recover(vault, args.force)
+        rec, kept = kitupgrade.recover(vault, args.force, args.show_confidential)
         _kept(kept)
         for note in rec.notes:
             print(note)
@@ -1259,12 +1259,21 @@ def _upgrade(vault: Path, args) -> int:
             print("nothing to roll back: the kit has not upgraded this vault, or that was undone")
             return 0
         verb = "put back" if args.apply else "would put back"
+        rec.show = args.show_confidential
         revise = functools.partial(kitlayout.taken_back, rec.moves) if rec.moves else None
-        kept = kitupgrade.rollback(vault, rec, args.force, revise) if args.apply else []
+        guard = functools.partial(kitlayout.before_undo, vault, rec) if rec.moves else None
+        names = {c.rel: kitupgrade.shown(vault, c.rel, rec.moves, rec.show) for c in rec.changes}
+        # The preview refuses what the undo itself would; only an upgrade without renames has nothing more to check.
+        kept = kitupgrade.rollback(vault, rec, args.force, revise, guard, dry=not args.apply) if args.apply or rec.moves else []
         for old, new in rec.moves:
             print(f"{'renamed' if args.apply else 'would rename'} {new} back to {old}")
         for c in rec.changes:
-            print(f"{'removed' if args.apply else 'would remove'} {c.rel}" if c.before.data is None else f"{verb} {c.rel}")
+            if rec.moves and c.rel in kitupgrade.GIT_FILES:
+                print(f"{c.rel} keeps the rules for both names")
+            elif names[c.rel] is not None:
+                print(f"{'removed' if args.apply else 'would remove'} {c.rel}" if c.before.data is None else f"{verb} {c.rel}")
+        if hidden := sum(n is None for n in names.values()):
+            print(f"{verb} {hidden} confidential file(s) (--show-confidential names them)")
         print(f"{verb} {kitlib.LOCK_REL} as it was" if rec.lock_before.data is not None else
               f"{'removed' if args.apply else 'would remove'} {kitlib.LOCK_REL}")
         _kept(kept)
@@ -2156,6 +2165,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--rollback", action="store_true", help="undo the last upgrade instead, on the machine that ran it; a dry run unless --apply is given too")
     p.add_argument("--force", action="store_true", help="upgrade although `validate` would report new errors; with --rollback, put a file back although it was "
                         "edited since (the edited version is kept in .kit/upgrade/)")
+    p.add_argument("--show-confidential", action="store_true", help="with --rollback, name confidential files as well, instead of their number only")
     p.set_defaults(fn=cmd_upgrade)
     p = sub.add_parser("layout", allow_abbrev=False, help="rename the vault's folders to the plain or the numbered names (dry run by default)",
                        description="Rename the folders the kit knows between their numbered and plain names (a number and a dash in front, or not), and "
