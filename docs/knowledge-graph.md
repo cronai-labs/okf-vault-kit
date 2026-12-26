@@ -2,7 +2,7 @@
 
 **All four levels below ship.** They are written as levels because that is how the capability
 layers — each one produces plain files the next reads, and you can stop at any of them — not
-because the later ones are planned. Level 1 is `99-system/ontology.yml` and `context.jsonld`;
+because the later ones are planned. Level 1 is `system/ontology.yml` and `context.jsonld`;
 Level 2 is `kit.py graph build` and its four exports; Level 3 is the derived facts and integrity
 findings in `kit.py validate`; Level 4 is the four `graph_*` MCP tools and `kit.py llm ask
 --graph`. The engines section is genuinely optional, and the short list of open work is at the
@@ -27,7 +27,7 @@ Dependency stance for every step: Python standard library + PyYAML (already requ
 
 ## Level 1 — vocabulary: an ontology file and a JSON-LD context
 
-One file in the vault, `99-system/ontology.yml`, declares the classes (note types), their properties with **range** and **cardinality**, and the edge names — the schema the vault has been following informally:
+One file in the vault, `system/ontology.yml`, declares the classes (note types), their properties with **range** and **cardinality**, and the edge names — the schema the vault has been following informally:
 
 ```yaml
 classes:
@@ -95,10 +95,10 @@ model is handed them. A context pack, which is literally what it receives:
 - at_risk (derived): False    - stale (derived): False    - trust_tier (derived): unverified
 
 ## Relations
-- area: Platform engineering (04-areas/platform-engineering.md) [area, state=active]
-- has_item: Adopt qmd for local search (06-decisions/…) [decision, state=decided];
-            Search relaunch — pilot spec (07-knowledge/…) [spec, status=draft]
-- links_to: Hybrid search (07-knowledge/hybrid-search.md) [concept, status=stable]
+- area: Platform engineering (areas/platform-engineering.md) [area, state=active]
+- has_item: Adopt qmd for local search (decisions/…) [decision, state=decided];
+            Search relaunch — pilot spec (knowledge/…) [spec, status=draft]
+- links_to: Hybrid search (knowledge/hybrid-search.md) [concept, status=stable]
 ```
 
 Every relation arrives typed and with the other note's own state attached, so "who owns this and
@@ -150,7 +150,7 @@ The commands act on `KIT_VAULT` or `--vault`; without either, `graph build` refu
 uv run kit.py validate                       # + ontology section: ranges, enums, required, unresolved/ambiguous refs, aliases
 uv run kit.py graph build                    # .kit/graph.json, graph.nt, graph.jsonld, graph.sqlite (+ findings)
 uv run kit.py graph query "select id from v_at_risk"
-uv run kit.py graph query "with recursive dep(id) as (select '07-knowledge/hybrid-search.md' union select e.src from edges e join dep on e.dst=dep.id where e.pred in ('links_to','cites','project')) select id from dep"
+uv run kit.py graph query "with recursive dep(id) as (select 'knowledge/hybrid-search.md' union select e.src from edges e join dep on e.dst=dep.id where e.pred in ('links_to','cites','project')) select id from dep"
 uv run kit.py graph neighbors alex-example --pred owns,involved_in --show-confidential   # alex-example is confidential: hidden without the flag
 uv run kit.py graph path hybrid-search alex-example --show-confidential
 uv run kit.py graph pack search-relaunch     # the context pack a model gets
@@ -159,7 +159,7 @@ uv run kit.py graph export --format jsonld --out vault.jsonld
 
 Nodes: every note (`kind: note`), the vault owner (`self`, a virtual person that `me` and your `human:` actor resolve to), other actors from `generated.by`/`verified.by`, and sources from `sources[].resource` (shared across notes that cite the same URL). Edges: one per `ref` property (owner, people, project, area, team, supersedes), `links_to` from body links, `has_source` and `cites`, `generated_by`, `verified_by`, plus the inverses from `ontology.yml` and the transitive closure of `supersedes`. Derived per note: `trust_tier`, `stale`, `status_effective`, `at_risk`, `superseded_by`. Findings: `missing_required`, `enum_violation`, `type_violation`, `range_violation`, `cardinality`, `unresolved_ref` (with fuzzy suggestions), `ambiguous_ref`, `property_alias`, `unknown_type`, `unused_source`, `at_risk`, `project_at_risk`, `state_conflict`, `decision_without_context`.
 
-`validate` also checks the ontology file itself, in its own section, whenever the vault has `99-system/ontology.yml` (with `--no-ontology` too, since the graph, `reconcile` and the bridge apply the file regardless): an unknown top-level key, a section or entry of the wrong shape, and an `edges:` entry that looks like a class (it has `props` or `extends`) or declares neither `inverse` nor `transitive`. Each finding names the file and the section, and says what the readers do with the entry: one of the wrong shape is ignored, or a property spec read as text. An alias onto `sensitivity` is different: the ontology reserves `sensitivity`, so a `property_aliases` entry that maps a name onto it or maps it onto another name, or a `value_aliases` entry on it, is ignored by every reader, the graph included, and refused by `validate`, which fails on it with or without `--strict` ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)). A vault that used one must rename those values to `confidential` in its notes, and keep the `sensitivity:` key; `validate` names each entry. A file that is not valid YAML, not UTF-8, or whose top level is not a mapping is a finding too, and every reader falls back to the kit's own ontology until it is fixed.
+`validate` also checks the ontology file itself, in its own section, whenever the vault has `system/ontology.yml` (with `--no-ontology` too, since the graph, `reconcile` and the bridge apply the file regardless): an unknown top-level key, a section or entry of the wrong shape, and an `edges:` entry that looks like a class (it has `props` or `extends`) or declares neither `inverse` nor `transitive`. Each finding names the file and the section, and says what the readers do with the entry: one of the wrong shape is ignored, or a property spec read as text. An alias onto `sensitivity` is different: the ontology reserves `sensitivity`, so a `property_aliases` entry that maps a name onto it or maps it onto another name, or a `value_aliases` entry on it, is ignored by every reader, the graph included, and refused by `validate`, which fails on it with or without `--strict` ([security.md](security.md#scoped-hiding-confidential-folders-and-path-rules)). A vault that used one must rename those values to `confidential` in its notes, and keep the `sensitivity:` key; `validate` names each entry. A file that is not valid YAML, not UTF-8, or whose top level is not a mapping is a finding too, and every reader falls back to the kit's own ontology until it is fixed.
 
 Resolution order for a reference: markdown link path → wikilink stem → exact title/alias (unique first names of people count as aliases) → range preference when several notes share a title → fuzzy suggestion (difflib) when nothing matches. `me`, `self` and your own actor id resolve to the virtual `self` node.
 

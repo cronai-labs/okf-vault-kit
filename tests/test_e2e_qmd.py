@@ -57,7 +57,7 @@ class QmdEndToEnd(unittest.TestCase):
         cls.real_config_before = REAL_CONFIG.read_text(encoding="utf-8") if REAL_CONFIG.exists() else None
         # A note whose name has capitals and spaces: if qmd reports paths in another spelling,
         # the bridge's existence check would drop every such hit without a word.
-        (cls.vault / "07-knowledge" / "Ranking Notes.md").write_text(
+        (cls.vault / "knowledge" / "Ranking Notes.md").write_text(
             "---\ntype: concept\ntitle: Ranking notes\ndescription: Why the pilot ranks by zebrafish order.\n---\n"
             "# Ranking notes\n\nThe pilot ranks results in zebrafish order, a placeholder name for the tie-break rule.\n",
             encoding="utf-8")
@@ -95,7 +95,7 @@ class QmdEndToEnd(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         hits = json.loads(r.stdout)
         files = [h.get("file", "") for h in hits]
-        self.assertTrue(any(f.endswith("07-knowledge/hybrid-search.md") for f in files), files)
+        self.assertTrue(any(f.endswith("knowledge/hybrid-search.md") for f in files), files)
 
     @unittest.skipUnless(_query_models_present(), NEEDS_QUERY_MODELS)
     def test_the_bridge_searches_through_qmd(self):
@@ -123,8 +123,8 @@ class QmdEndToEnd(unittest.TestCase):
         (self.vault / kitlib.CONFIG_REL).write_text("collection: kit-e2e\n", encoding="utf-8")
         with mock.patch.dict(os.environ, {**_ISOLATED, "NO_COLOR": "1"}):
             backend = vault_bridge.FsBackend(self.vault, search_provider=Recording())
-            for question, want in (("hybrid search reciprocal rank fusion", "07-knowledge/hybrid-search.md"),
-                                   ("zebrafish order tie-break", "07-knowledge/Ranking Notes.md")):
+            for question, want in (("hybrid search reciprocal rank fusion", "knowledge/hybrid-search.md"),
+                                   ("zebrafish order tie-break", "knowledge/Ranking Notes.md")):
                 with self.subTest(question=question):
                     Recording.answered.clear()
                     started = time.monotonic()
@@ -132,7 +132,7 @@ class QmdEndToEnd(unittest.TestCase):
                     took = time.monotonic() - started
                     self.assertTrue(Recording.answered, "qmd answered nothing, so this was the keyword fallback")
                     expected = [h for h in Recording.answered        # the bridge never serves templates or index.md/log.md
-                                if not kitproviders.hit_rel(h.file).startswith("90-templates/")
+                                if not kitproviders.hit_rel(h.file).startswith("templates/")
                                 and Path(kitproviders.hit_rel(h.file)).name not in kitlib.RESERVED_FILENAMES]
                     self.assertEqual(len(hits), len(expected),
                                      f"the bridge dropped qmd hits: qmd {[h.file for h in Recording.answered]}, "
@@ -161,7 +161,7 @@ class QmdEndToEnd(unittest.TestCase):
                 type(self).answered.extend(hits)
                 return hits
 
-        secret = "05-people/alex-example.md"
+        secret = "people/alex-example.md"
         (self.vault / kitlib.CONFIG_REL).write_text("collection: kit-e2e\n", encoding="utf-8")
         with mock.patch.dict(os.environ, {**_ISOLATED, "NO_COLOR": "1"}):
             guarded = bridge_policy.Guarded(vault_bridge.FsBackend(self.vault, search_provider=Recording()),
@@ -174,7 +174,7 @@ class QmdEndToEnd(unittest.TestCase):
         self.assertNotIn("Delegated authority", json.dumps(hits), "no snippet of it either")
 
     def test_get_by_path(self):
-        r = qmd("get", "07-knowledge/reindex-qmd.md", "--no-line-numbers", cwd=self.vault)
+        r = qmd("get", "knowledge/reindex-qmd.md", "--no-line-numbers", cwd=self.vault)
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("qmd embed", r.stdout)
 

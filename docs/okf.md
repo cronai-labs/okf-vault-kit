@@ -37,7 +37,7 @@ Actor convention: `human:<id>` for people, `process:<id>` for jobs, `<producer>/
 ## What an agent should do with it
 
 1. Read `index.md` (titles + descriptions) before opening anything — that is the point of progressive disclosure.
-2. Prefer `07-knowledge` for facts (they carry `verified`/`stale_after`), `06-decisions` for rationale, `03-projects` for status; the journal is raw material.
+2. Prefer `knowledge` for facts (they carry `verified`/`stale_after`), `decisions` for rationale, `projects` for status; the journal is raw material.
 3. Treat `status: draft` and past `stale_after` as *lower confidence*, not as errors.
 4. When writing: set `generated.by` to itself, never set `verified`, and append to `log.md` — exactly what the kit's MCP bridge and `kit.py log` support.
 
@@ -55,7 +55,7 @@ Actor convention: `human:<id>` for people, `process:<id>` for jobs, `<producer>/
 | OKF conformance | the spec, §11 | yes | yes |
 | Links, wikilinks, Bases embeds | this kit's | no | yes |
 | Confidentiality (when `.okf-vault-kit.yaml` declares floors or is broken, the config is still at `.kit/config.yml`, or the schema does not fit) | this kit's | a broken config, one still at `.kit/config.yml`, or a schema that does not fit, only | yes |
-| Ontology file (when the vault has `99-system/ontology.yml`) | this kit's | an alias onto or away from `sensitivity` only | yes |
+| Ontology file (when the vault has `system/ontology.yml`) | this kit's | an alias onto or away from `sensitivity` only | yes |
 | Ontology | this kit's | no | yes |
 
 A directory with no markdown files at all gets a warning in the first section that names the path (`no markdown files under <path>; is --vault right?`): it is not a conformance failure, so plain `validate` still exits 0, and `--strict` fails on it.

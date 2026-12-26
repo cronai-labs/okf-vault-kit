@@ -6,39 +6,39 @@ The vault is a directory of Markdown files with YAML frontmatter. Obsidian rende
 
 | Decision | Why |
 |---|---|
-| Numbered, **kebab-case** folders and file names, no spaces | deterministic sort order in every tool; links without `%20`; shell- and agent-friendly. The `title` property carries the display name |
+| Plain, **kebab-case** folders and file names, no spaces | short to type and to say; links without `%20`; shell- and agent-friendly. The `title` property carries the display name. If you want a fixed order in every file list, `init --layout numbered` puts numbers in front (`00-home` to `99-system`) |
 | **Markdown links, relative paths** (`useMarkdownLinks: true`, `newLinkFormat: relative`) | OKF §6, GitHub, qmd, and agents all understand them; wikilinks are Obsidian-only. Base embeds still use `![[file.base#View]]` |
 | Only `type` is required; `description` is expected on everything | OKF conformance is cheap; one good sentence per note powers the dashboard and every AI prompt |
 | `state` for workflow, `status` for OKF lifecycle | they answer different questions ("what am I doing with this" vs. "can an agent trust this"); both stay valid. `state` is a plain property with suggested words — the kit deliberately ships no formal workflow/state machine |
-| Daily notes in `01-journal/daily/YYYY/MM/` | a year of notes stays browsable; the path is computed, never typed. `kit.py validate` warns about a day note filed outside its month folder |
+| Daily notes in `journal/daily/YYYY/MM/` | a year of notes stays browsable; the path is computed, never typed. `kit.py validate` warns about a day note filed outside its month folder |
 | One journal folder per period type: `weekly/`, `monthly/YYYY-MM.md`, `quarterly/` | no folder collects every note of the journal; a month note links its days and shows its tasks through live queries, never copies, so one task lives in one place |
 | Templates via the core Templates plugin, `Alt + T` | zero plugins; `{{date:…}}` formats give ISO-8601 timestamps with offset for `generated.at` |
 | Example notes marked **(example)** | show the patterns; the tests use them as fixtures; remove them in week one with `kit.py examples remove` (they cross-link on purpose, so deleting by hand breaks the vault) |
 
 ## Folders
 
-These are the names `init` gives. The kit goes by what a folder is for, so you may rename one if you [say so in the config](tools.md#folder-roles-your-own-folder-names); renaming it does not rewrite the links to it.
+These are the names `init` gives. Vaults made with a kit up to 0.4 have numbers in front, and both kinds stay supported; [`kit.py layout`](tools.md#plain-folder-names) changes one into the other, links included. The kit goes by what a folder is for, so you may also give one a name of your own if you [say so in the config](tools.md#folder-roles-your-own-folder-names); that does not rewrite the links to it.
 
 ```text
-00-home/       home · dashboard · inbox · priorities · open-actions · bases/*.base
-01-journal/    daily/YYYY/MM/ · weekly/ · monthly/YYYY-MM.md · quarterly/
-02-meetings/   YYYY-MM-DD-topic.md
-03-projects/   projects.md (one-liners) · one note per project
-04-areas/      standing responsibilities
-05-people/     one note per person, 1:1 inside
-06-decisions/  decision-log.md (register) · YYYY-MM-DD-what-was-decided.md
-07-knowledge/  concepts · specs · runbooks — the OKF concept heartland
-08-resources/  attachments/ · clippings/
-09-archive/    inactive; ignored by views and (configure it) by qmd
-90-templates/  14 templates
-99-system/     conventions · ai-workflows · getting-started
-index.md       generated OKF index (kit.py index)
-log.md         OKF update log (kit.py log)
+home/       home · dashboard · inbox · priorities · open-actions · bases/*.base
+journal/    daily/YYYY/MM/ · weekly/ · monthly/YYYY-MM.md · quarterly/
+meetings/   YYYY-MM-DD-topic.md
+projects/   projects.md (one-liners) · one note per project
+areas/      standing responsibilities
+people/     one note per person, 1:1 inside
+decisions/  decision-log.md (register) · YYYY-MM-DD-what-was-decided.md
+knowledge/  concepts · specs · runbooks — the OKF concept heartland
+resources/  attachments/ · clippings/
+archive/    inactive; ignored by views and (configure it) by qmd
+templates/  14 templates
+system/     conventions · ai-workflows · getting-started
+index.md    generated OKF index (kit.py index)
+log.md      OKF update log (kit.py log)
 ```
 
 ## Properties
 
-The complete table is in the vault: `99-system/conventions.md`. The short version:
+The complete table is in the vault: `system/conventions.md`. The short version:
 
 - **every note**: `type`, `title`, `description`, `tags`, `sensitivity`
 - **workflow**: `state` ∈ open · active · waiting · on-hold · done · decided · superseded; `health` ∈ green · yellow · red; `owner`, `milestone`, `due`
@@ -49,7 +49,7 @@ The complete table is in the vault: `99-system/conventions.md`. The short versio
 
 ## The dashboard
 
-`00-home/dashboard.md` embeds views from `00-home/bases/overview.base`, `people.base`, `journal.base`: Attention, Projects, Open decisions, Waiting, Recent meetings, Knowledge, Needs review (drafts + past `stale_after`), Reviews, Recent dailies, Recently touched, People, Teams. Views are filters over properties — no maintenance. Add a view by copying a block in the `.base` file; the tests check that every view name embedded in a page exists.
+`home/dashboard.md` embeds views from `home/bases/overview.base`, `people.base`, `journal.base`: Attention, Projects, Open decisions, Waiting, Recent meetings, Knowledge, Needs review (drafts + past `stale_after`), Reviews, Recent dailies, Recently touched, People, Teams. Views are filters over properties — no maintenance. Add a view by copying a block in the `.base` file; the tests check that every view name embedded in a page exists.
 
 ## Three lanes, one vault
 
@@ -85,4 +85,4 @@ Daily (5 min) · after key meetings (5 min) · Friday weekly review (25 min, the
 - **Moving the config from `.kit/config.yml`.** Up to 0.3 the kit config lived at `.kit/config.yml`, and `init` wrote the rules `.kit/*` and `!.kit/config.yml` to keep it in git. After upgrading, a vault on `.kit/config.yml` is refused until `kit.py config migrate --apply` runs: there is no fallback to the old place, and every command and bridge tool refuses the vault and names that fix; `validate` (which exits 1) and `doctor` report it. When both exist, `.okf-vault-kit.yaml` is in force, the old file is ignored, and `kit.py doctor` and `kit.py validate` say so. `kit.py config migrate --vault ~/Notes/vault` shows what it would do; `--apply` moves the file, bytes unchanged, and turns those two rules into one `.kit/`, writes the [schema number](tools.md#the-vaults-schema-version-and-one-health-check) into `.okf-vault-kit.lock`, leaving every other line of `.gitignore` as it is. With both files present it refuses unless `--force`, which sets the old one aside as `.kit/config.yml.migrated` rather than deleting it; an old file with the same bytes as the new one, which a run stopped halfway leaves, is removed without `--force`. A `!.kit/config.yml` rule in any other shape, or a `.gitignore` that is a link, is left for you to change by hand, and the output says so. Run again, it says there is nothing to do. A kit up to 0.3 reads only `.kit/config.yml` and applies no floors once it is gone, so upgrade the kit on every machine that uses the vault, and restart any running bridge, before you push the move. Then commit the move (`git rm -q --cached --ignore-unmatch .kit/config.yml`, `git add .okf-vault-kit.yaml .okf-vault-kit.lock .gitignore`), and run `kit.py agent-settings claude-code --apply` again if you use it: it refuses until the move, and then names the new file and denies `.kit/` whole. A cached graph is rebuilt once, since the config's place is part of its change check.
 - `sensitivity: confidential` notes (people) should never be attached to a cloud model. With its default policy the bridge hides them from the model, and the kit leaves their titles, descriptions, paths and tasks out of the files it generates. A coding agent's own file and shell tools are not the bridge: started in the vault or above it, the agent reads every note unless its settings deny the folder — [security.md §5](security.md#5-coding-agents-and-other-direct-readers).
 - No credentials in any note, at any sensitivity: passwords, API keys, tokens, recovery codes, and links that grant access to whoever holds them. Write where the secret is kept, never the secret — the model reads every note that is not confidential through the bridge, a coding agent's own tools can read every note, and git keeps whatever was committed.
-- Obsidian's *File recovery* core plugin keeps snapshots; `09-archive` is excluded from views, and the qmd example config ignores it.
+- Obsidian's *File recovery* core plugin keeps snapshots; `archive` is excluded from views, and the qmd example config ignores it.

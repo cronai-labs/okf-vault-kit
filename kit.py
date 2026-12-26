@@ -543,6 +543,32 @@ def _copy_template_config(target: Path) -> None:
     if src.is_file() and not kitlib._present(target / kitlib.CONFIG_REL):
         shutil.copyfile(src, target / kitlib.CONFIG_REL)
 
+def _init_names(target: Path, asked: str | None) -> dict[str, str]:
+    """{role: the folder it gets in `target`}. A new vault gets the plain names unless asked otherwise. One that has some of
+    the folders keeps their names, and gets the missing ones in the same manner."""
+    layout, numbers = kitlib.vault_layout(target), {role: n for role, n in kitlib.ROLES.items() if n != role}
+    there = {role for role in numbers if role in layout.declared or (target / layout[role]).is_dir()}
+    if asked and (other := sorted(layout[r] for r in there if layout[r] != (numbers[r] if asked == "numbered" else r))):
+        sys.exit(f"refused: this vault has {', '.join(other[:3])}{' and more' if len(other) > 3 else ''} already; `kit.py layout --to {asked}` "
+                 "renames its folders — nothing was written")
+    numbered = asked == "numbered" or (not asked and any(layout[r] == numbers[r] for r in there))
+    own = kitupgrade.folder_names(layout)                # without a name the template's links could not follow
+    return {role: own[role] if role in there and role in own else n if numbered else role for role, n in numbers.items()}
+
+
+def _copy_template(target: Path, names: dict[str, str]) -> None:
+    """The template into `target`, with these folder names in paths and texts. Existing files are written over, as --force says."""
+    ignore = _template_state(TEMPLATE_VAULT)
+    for folder, dirs, files in os.walk(TEMPLATE_VAULT):
+        left_out = ignore(folder, [*dirs, *files])
+        dirs[:] = [d for d in dirs if d not in left_out]
+        here = Path(folder).relative_to(TEMPLATE_VAULT)
+        (target / kitupgrade.in_names(f"{here.as_posix()}/", names)).mkdir(parents=True, exist_ok=True)
+        for name in (f for f in files if f not in left_out):
+            rel, data = kitupgrade.shipped((here / name).as_posix(), names, TEMPLATE_VAULT)
+            (target / rel).write_bytes(data)
+
+
 def _write_vault_gitignore(target: Path) -> None:
     """Give a new vault the ignore file it needs before its first `git add .`; never touch an existing one."""
     gi = target / ".gitignore"
@@ -566,7 +592,8 @@ def cmd_init(args) -> int:
                  f"`{kitlib.CONFIG_MIGRATE} --vault {target} --apply`, then init again — nothing was written")
     if schema.error:
         sys.exit(f"refused: {schema.error} — nothing was written")
-    shutil.copytree(TEMPLATE_VAULT, target, dirs_exist_ok=True, ignore=_template_state(TEMPLATE_VAULT))
+    names = _init_names(target, args.layout)
+    _copy_template(target, names)
     _copy_template_config(target)
     _write_vault_gitignore(target)
     actor = args.actor
@@ -583,7 +610,7 @@ def cmd_init(args) -> int:
                 skipped += 1
                 continue
             # `by: human:me` — the frontmatter actor, not every occurrence of the token. A blind
-            # replace rewrote the prose of 99-system/getting-started.md, whose whole job is to
+            # replace rewrote the prose of system/getting-started.md, whose whole job is to
             # tell the reader to replace `human:me`, into an instruction contradicting itself —
             # and would do the same to the user's own notes on a later `init --force`.
             if "by: human:me" in text:
@@ -593,10 +620,13 @@ def cmd_init(args) -> int:
               + (f" — {skipped} file(s) left untouched: not valid UTF-8" if skipped else ""))
     kitlib.write_index(target)
     collection = args.collection or kitproviders.suggest_collection_name(target)
-    _write_kit_config(target, collection)
+    configured = kitlib._present(target / kitlib.CONFIG_REL)
+    _write_kit_config(target, collection, names)
     if not schema.recorded:
-        # Files --force copies over an older vault do not migrate it, so that vault keeps the schema it had.
-        _record_schema(target, kitlib.schema_needed(target) if fresh else schema.number)
+        # Files --force copies over an older vault do not migrate it, so that vault keeps the schema it had, unless
+        # it got its config, and in it the names of its folders, just now.
+        needed = kitlib.schema_needed(target)
+        _record_schema(target, needed if fresh else schema.number if configured else max(schema.number, needed))
     else:
         _record_schema(target, schema.number)              # --force wrote every kit file anew
     print(f"vault ready: {target}")
@@ -633,8 +663,9 @@ def _record_schema(vault: Path, number: int) -> None:
     kitagent.write_atomic(vault / kitlib.LOCK_REL, json.dumps(data, indent=2, ensure_ascii=False) + "\n")
 
 
-def _write_kit_config(vault: Path, collection: str) -> None:
-    """Record what `init` chose, so later commands need not guess.
+def _write_kit_config(vault: Path, collection: str, names: dict[str, str]) -> None:
+    """Record what `init` chose, so later commands need not guess. Folder names other than the numbered ones are named, which
+    also keeps kits up to 0.4 away: those protect a `05-people`, and would not know `people`.
 
     The qmd collection name is the one that matters: without it `llm ask` queries the whole qmd
     index and answers from collections that have nothing to do with this vault.
@@ -645,8 +676,10 @@ def _write_kit_config(vault: Path, collection: str) -> None:
             with path.open("a", encoding="utf-8", newline="\n") as fh:
                 fh.write(f"collection: {json.dumps(collection)}\n")
         return
+    chosen = "".join(f"  {role}: {name}\n" for role, name in names.items() if name != kitlib.ROLES[role])
     path.write_text(f"# written by `kit.py init` — hand edits are fine (docs/tools.md)\n"
-                    f"collection: {json.dumps(collection)}   # the qmd collection `kit.py llm ask` searches\n",
+                    f"collection: {json.dumps(collection)}   # the qmd collection `kit.py llm ask` searches\n"
+                    + (f"# which folder is which (docs/tools.md)\nlayout:\n{chosen}" if chosen else ""),
                     encoding="utf-8", newline="\n")
 
 
@@ -1618,7 +1651,7 @@ def _lines_referencing(path: Path, targets: set[Path], vault: Path) -> list[int]
 
     Whole-line removal is right for every shape these references take — a list item, a table row,
     a numbered priority — and a link inside a code span is a naming example, not a reference, so
-    `99-system/conventions.md` keeps the filename it teaches with.
+    `system/conventions.md` keeps the filename it teaches with.
     """
     out: list[int] = []
     in_fence = False
@@ -2033,6 +2066,7 @@ def main(argv: list[str] | None = None) -> int:
     p = sub.add_parser("init", help="create a personal vault from the template")
     p.add_argument("--target", required=True); p.add_argument("--actor", help="human:<handle> — replaces human:me in the copied vault")
     p.add_argument("--collection", help="qmd collection name (default: derived from the vault path, so two vaults do not share one index)"); p.add_argument("--no-qmd", action="store_true"); p.add_argument("--force", action="store_true")
+    p.add_argument("--layout", choices=kitlayout.TARGETS, help="folder names: plain (the default for a new vault) or numbered (a number in front, for a fixed order in every file list)")
     p.set_defaults(fn=cmd_init)
     p = sub.add_parser("index", help="regenerate index.md"); p.add_argument("--vault"); p.set_defaults(fn=cmd_index)
     # allow_abbrev=False: `--app` must not stand in for `--apply` on a command that writes.

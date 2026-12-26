@@ -29,11 +29,22 @@ __all__ = ["DOCS", "ROOT", "VAULT", "env_flag", "has_tool", "kitlib", "kitprovid
            "llm_reachable", "temp_vault"]
 
 
-def temp_vault() -> Path:
-    """Copy the template vault into a fresh temp dir (caller removes it)."""
+def temp_vault(names: dict[str, str] | None = None) -> Path:
+    """Copy the template vault into a fresh temp dir (caller removes it), with other folder names if given:
+    `kitlib.ROLES` for the numbers that vaults of a kit up to 0.4 have."""
+    import kitupgrade
     tmp = Path(tempfile.mkdtemp(prefix="okf-vault-"))
     dst = tmp / "vault"
-    shutil.copytree(VAULT, dst)
+    if names is None:
+        shutil.copytree(VAULT, dst)
+        return dst
+    for p in sorted(VAULT.rglob("*")):
+        rel = p.relative_to(VAULT).as_posix()
+        if p.is_file() and not rel.startswith(".kit/"):
+            place, data = kitupgrade.shipped(rel, names)
+            (dst / place).parent.mkdir(parents=True, exist_ok=True)
+            (dst / place).write_bytes(data)
+    kitlib.write_index(dst)
     return dst
 
 

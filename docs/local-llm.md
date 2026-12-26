@@ -44,7 +44,7 @@ Everything below works with any of them; the kit reads `KIT_LLM_BASE_URL` (defau
 6. **Prompts that work with a 2B model** — retrieval-grounded, one task at a time, explicit output shape:
    > Use vault_search to find notes about the search relaunch. Then answer in five bullets: what is due, what is at risk, who owns what. Cite note paths.
 
-   > Read `03-projects/search-relaunch.md` with vault_read_note. Draft the next update-log line for today from the latest actions. Do not write anything yet; show me the line.
+   > Read `projects/search-relaunch.md` with vault_read_note. Draft the next update-log line for today from the latest actions. Do not write anything yet; show me the line.
 
    > Append this to today's daily note: "- benchmark scheduled for Tuesday — see search relaunch". Use vault_daily_append.
 

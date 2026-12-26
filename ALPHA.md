@@ -31,7 +31,7 @@ About 30 minutes, most of it downloads.
    [docs/platforms/proxy.md](docs/platforms/proxy.md) **first**.
 2. `uv run kit.py doctor` — tells you what is missing before you invest time.
 3. `uv run kit.py init --target ~/Notes/vault --actor human:<you>`
-4. Open the folder in Obsidian, read `99-system/getting-started.md` inside it.
+4. Open the folder in Obsidian, read `system/getting-started.md` inside it.
 5. Install qmd and index the vault (quickstart step 3). If the registry is blocked, skip it — the
    kit falls back to plain search and everything else still works.
 6. Point it at a local model (quickstart step 4). LM Studio is the easy route, `llama-server` and

@@ -43,7 +43,7 @@ class Case(unittest.TestCase):
     def setUp(self):
         self.vault = temp_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, ignore_errors=True)
-        self.dir = self.vault / "02-meetings"
+        self.dir = self.vault / "meetings"
 
     def note(self, name: str, text: str, encoding: str = "utf-8", newline: str = "\n"):
         path = self.dir / name
@@ -69,7 +69,7 @@ class FixAliases(Case):
         before = path.read_bytes()
         r = self.fix()
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertIn("02-meetings/alias-probe.md: attendees → people", r.stdout)
+        self.assertIn("meetings/alias-probe.md: attendees → people", r.stdout)
         self.assertIn("--apply", r.stdout)
         self.assertEqual(path.read_bytes(), before)
 
@@ -105,9 +105,9 @@ class FixAliases(Case):
         both_before, two_before = both.read_bytes(), two.read_bytes()
         r = self.fix("--apply")
         self.assertEqual(r.returncode, 1, "a refused note is not a clean run")
-        self.assertIn("02-meetings/both.md", r.stdout)
+        self.assertIn("meetings/both.md", r.stdout)
         self.assertIn("both `attendees` and `people`", r.stdout)
-        self.assertIn("02-meetings/two.md", r.stdout)
+        self.assertIn("meetings/two.md", r.stdout)
         self.assertEqual(both.read_bytes(), both_before)
         self.assertEqual(two.read_bytes(), two_before)
         self.assertIn("\npeople: [Alex", good.read_text(encoding="utf-8"), "the other notes are still fixed")
@@ -140,7 +140,7 @@ class FixAliases(Case):
         r = self.fix("--apply")
         self.assertNotIn("Traceback", r.stdout + r.stderr)
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("02-meetings/locked/locked.md", r.stdout + r.stderr)
+        self.assertIn("meetings/locked/locked.md", r.stdout + r.stderr)
         self.assertIn("could not be written", r.stdout + r.stderr)
         self.assertIn("renamed in 1 note(s)", r.stdout, "only the note actually written is counted")
         self.assertEqual(locked.read_bytes(), before)
@@ -155,14 +155,14 @@ class FixAliases(Case):
     def test_it_never_renames_sensitivity_away(self):
         """Renaming the raw `sensitivity:` line would make every reader serve the note. The ontology
         reserves `sensitivity` (#121), so the alias is dropped before `--fix-aliases` sees it."""
-        onto = self.vault / "99-system" / "ontology.yml"
+        onto = self.vault / "system" / "ontology.yml"
         onto.write_text(onto.read_text(encoding="utf-8").replace(
             "property_aliases:\n", "property_aliases:\n  sensitivity: classification\n", 1), encoding="utf-8")
         path = self.note("hidden.md", "---\ntype: concept\ntitle: H\ndescription: d\nsensitivity: confidential\n---\n")
         before = path.read_bytes()
         r = self.fix("--apply")
         self.assertEqual(r.returncode, 0, r.stdout)
-        self.assertNotIn("02-meetings/hidden.md", r.stdout)
+        self.assertNotIn("meetings/hidden.md", r.stdout)
         self.assertEqual(path.read_bytes(), before)
 
     def test_the_guard_holds_for_an_ontology_that_still_aliases_sensitivity_away(self):
@@ -170,14 +170,14 @@ class FixAliases(Case):
         path = self.note("hidden.md", "---\ntype: concept\ntitle: H\ndescription: d\nsensitivity: confidential\n---\n")
         onto = kitgraph.load_ontology(self.vault)
         onto.property_aliases["sensitivity"] = "classification"
-        fix = next(f for f in kitgraph.fix_property_aliases(self.vault, onto) if f.rel == "02-meetings/hidden.md")
+        fix = next(f for f in kitgraph.fix_property_aliases(self.vault, onto) if f.rel == "meetings/hidden.md")
         self.assertIn("`sensitivity`", fix.refused)
         self.assertEqual(fix.text, "")
         self.assertTrue(path.exists())
 
     def test_a_symlinked_note_is_refused_not_replaced_by_a_copy(self):
         target = self.note("alias-probe.md", MEETING)
-        link = self.vault / "07-knowledge" / "linked-probe.md"
+        link = self.vault / "knowledge" / "linked-probe.md"
         try:
             link.symlink_to(target)
         except (OSError, NotImplementedError):
@@ -185,17 +185,17 @@ class FixAliases(Case):
         r = self.fix("--apply")
         self.assertEqual(r.returncode, 1, r.stdout)
         self.assertTrue(link.is_symlink(), "the link was replaced by a regular file")
-        self.assertIn("07-knowledge/linked-probe.md", r.stdout)
+        self.assertIn("knowledge/linked-probe.md", r.stdout)
         self.assertIn("\npeople: [Alex", target.read_text(encoding="utf-8"), "the file itself is still fixed")
 
     def test_it_refuses_while_the_vault_ontology_is_unusable(self):
         """The fallback is the kit's own alias table, not the one this vault declared."""
-        (self.vault / "99-system" / "ontology.yml").write_text("property_aliases: [\n", encoding="utf-8")
+        (self.vault / "system" / "ontology.yml").write_text("property_aliases: [\n", encoding="utf-8")
         path = self.note("alias-probe.md", MEETING)
         before = path.read_bytes()
         r = self.fix("--apply")
         self.assertEqual(r.returncode, 1, r.stdout + r.stderr)
-        self.assertIn("99-system/ontology.yml", r.stdout + r.stderr)
+        self.assertIn("system/ontology.yml", r.stdout + r.stderr)
         self.assertEqual(path.read_bytes(), before)
 
     def test_a_shortened_flag_is_refused(self):

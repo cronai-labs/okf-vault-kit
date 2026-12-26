@@ -75,7 +75,7 @@ class KitCli(unittest.TestCase):
     def test_validate_fails_on_broken_vault(self):
         v = temp_vault()
         try:
-            (v / "07-knowledge/broken.md").write_text("no frontmatter\n", encoding="utf-8")
+            (v / "knowledge/broken.md").write_text("no frontmatter\n", encoding="utf-8")
             r = run("validate", "--vault", str(v))
             self.assertEqual(r.returncode, 1)
             self.assertIn("missing YAML frontmatter", r.stdout)
@@ -86,13 +86,13 @@ class KitCli(unittest.TestCase):
         """PowerShell 5.1's `Out-File` writes UTF-16 by default; one such note used to kill the CLI."""
         v = temp_vault()
         try:
-            (v / "07-knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
+            (v / "knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
             r = run("validate", "--vault", str(v))
             self.assertNotIn("Traceback", r.stderr)
             self.assertEqual(r.returncode, 1)
             self.assertIn("not valid UTF-8", r.stdout, "validate has to report it as a finding")
             self.assertIn("warning: skipping 1 file(s)", r.stderr)
-            self.assertIn("07-knowledge/utf16.md", r.stderr, "the warning has to name the file")
+            self.assertIn("knowledge/utf16.md", r.stderr, "the warning has to name the file")
             for argv in (("todos",), ("graph", "build"), ("index",), ("reconcile",)):
                 c = run(*argv, "--vault", str(v))
                 self.assertNotIn("Traceback", c.stderr, f"{argv} crashed on an undecodable note")
@@ -104,7 +104,7 @@ class KitCli(unittest.TestCase):
     def test_an_undecodable_file_outside_the_note_set_is_not_fatal_to_any_command(self):
         """The vault holds four files no `load_vault` ever sees — the ontology, the JSON-LD
         context, the hubs and the templates — and each was read without a guard."""
-        for rel in ("99-system/ontology.yml", "context.jsonld", "03-projects/projects.md", "90-templates/meeting.md"):
+        for rel in ("system/ontology.yml", "context.jsonld", "projects/projects.md", "templates/meeting.md"):
             v = temp_vault()
             try:
                 (v / rel).write_bytes("---\ntype: concept\n---\nUTF16\n".encode("utf-16"))
@@ -129,15 +129,15 @@ class KitCli(unittest.TestCase):
             shutil.rmtree(v.parent, ignore_errors=True)
 
     def test_an_undecodable_template_does_not_stop_the_graph_build(self):
-        """The graph reads 90-templates directly to name the vault owner; one UTF-16 file killed it."""
+        """The graph reads templates directly to name the vault owner; one UTF-16 file killed it."""
         v = temp_vault()
         try:
-            (v / "90-templates/utf16.md").write_bytes("---\ntype: concept\n---\nby: human:someone\n".encode("utf-16"))
+            (v / "templates/utf16.md").write_bytes("---\ntype: concept\n---\nby: human:someone\n".encode("utf-16"))
             r = run("graph", "build", "--vault", str(v))
             self.assertNotIn("Traceback", r.stderr)
             self.assertEqual(r.returncode, 0, r.stderr[-400:])
             self.assertIn("finding(s)", r.stdout, "the graph still has to be built")
-            self.assertIn("90-templates/utf16.md", r.stderr, "the skipped file has to be named")
+            self.assertIn("templates/utf16.md", r.stderr, "the skipped file has to be named")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
@@ -146,8 +146,8 @@ class KitCli(unittest.TestCase):
         tmp = Path(tempfile.mkdtemp(prefix="okf-init-"))
         try:
             target = tmp / "my-vault"
-            (target / "07-knowledge").mkdir(parents=True)
-            (target / "07-knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nby: human:me\n".encode("utf-16"))
+            (target / "knowledge").mkdir(parents=True)
+            (target / "knowledge/utf16.md").write_bytes("---\ntype: concept\n---\nby: human:me\n".encode("utf-16"))
             r = run("init", "--target", str(target), "--actor", "human:tester", "--no-qmd", "--force")
             self.assertNotIn("Traceback", r.stderr)
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
@@ -163,7 +163,7 @@ class KitCli(unittest.TestCase):
             r2 = run("index", "--vault", str(v)); second = (v / "index.md").read_text(encoding="utf-8")
             self.assertEqual(r1.returncode, 0); self.assertEqual(r2.returncode, 0)
             self.assertEqual(first, second)
-            self.assertIn("* [Hybrid search](07-knowledge/hybrid-search.md) - Retrieval that fuses", first)
+            self.assertIn("* [Hybrid search](knowledge/hybrid-search.md) - Retrieval that fuses", first)
             self.assertIn('okf_version: "0.2"', first)
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -175,15 +175,15 @@ class KitCli(unittest.TestCase):
             r = run("init", "--target", str(target), "--actor", "human:tester", "--no-qmd")
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
             self.assertTrue((target / "index.md").exists())
-            text = (target / "90-templates/meeting.md").read_text(encoding="utf-8")
+            text = (target / "templates/meeting.md").read_text(encoding="utf-8")
             self.assertIn("human:tester", text); self.assertNotIn("human:me", text)
             # The ACTOR is `by: human:me` in frontmatter. The token also appears in the prose of
-            # 99-system/getting-started.md, whose job is to tell the reader to replace it — a blind
+            # system/getting-started.md, whose job is to tell the reader to replace it — a blind
             # replace turned that instruction into nonsense, and would do the same to the user's own
             # notes on a later --force. So: no actor left anywhere, and the instruction intact. (#10)
             for p in kitlib.iter_markdown(target):
                 self.assertNotIn("by: human:me", p.read_text(encoding="utf-8"), p)
-            guide = (target / "99-system/getting-started.md").read_text(encoding="utf-8")
+            guide = (target / "system/getting-started.md").read_text(encoding="utf-8")
             self.assertIn("Replace `human:me` with your own actor id", guide,
                           "init rewrote the instruction that tells the reader what to replace")
             self.assertEqual(kitlib.validate_okf(target).errors, [])
@@ -352,7 +352,7 @@ class KitCliGraphAndRecon(unittest.TestCase):
         self.assertIn("== Ontology", r.stdout)
         v = temp_vault()
         try:
-            (v / "03-projects/bad.md").write_text("---\ntype: project\ndescription: x\nhealth: purple\nowner: me\n---\n", encoding="utf-8")
+            (v / "projects/bad.md").write_text("---\ntype: project\ndescription: x\nhealth: purple\nowner: me\n---\n", encoding="utf-8")
             # An ontology enum violation is this kit's rule, not the spec's, so it is reported
             # but does not set the exit code — §11 forbids rejecting a bundle over it. --strict
             # is what gates the repo. (#22)
@@ -384,16 +384,16 @@ class KitCliGraphAndRecon(unittest.TestCase):
         v = temp_vault()
         try:
             r = run("reconcile", "--vault", str(v)); self.assertEqual(r.returncode, 0); self.assertIn("nothing to reconcile", r.stdout)
-            kitlib.set_frontmatter(v / "03-projects/search-relaunch.md", {"health": "red"})
+            kitlib.set_frontmatter(v / "projects/search-relaunch.md", {"health": "red"})
             r = run("reconcile", "--vault", str(v)); self.assertEqual(r.returncode, 2); self.assertIn("hub_drift", r.stdout)
             r = run("reconcile", "--vault", str(v), "--apply"); self.assertEqual(r.returncode, 0); self.assertIn("applied", r.stdout)
             r = run("todos", "--vault", str(v), "--json"); tasks = json.loads(r.stdout); self.assertTrue(tasks and all(not t["done"] for t in tasks))
-            r = run("todos", "--vault", str(v), "--digest"); self.assertTrue((v / "00-home/todo-digest.md").exists())
+            r = run("todos", "--vault", str(v), "--digest"); self.assertTrue((v / "home/todo-digest.md").exists())
             recap = v.parent / "recap.txt"; recap.write_text("Decision: ship\nAction: tell Sam — Alex, due 2026-09-30\n", encoding="utf-8")
             r = run("minutes", str(recap), "--title", "Ship sync", "--date", "2026-09-21", "--vault", str(v), "--dry-run"); self.assertEqual(r.returncode, 0); self.assertIn("would write", r.stdout)
-            self.assertFalse((v / "02-meetings/2026-09-21-ship-sync.md").exists())
+            self.assertFalse((v / "meetings/2026-09-21-ship-sync.md").exists())
             r = run("minutes", str(recap), "--title", "Ship sync", "--date", "2026-09-21", "--vault", str(v), "--daily"); self.assertEqual(r.returncode, 0, r.stderr)
-            self.assertTrue((v / "02-meetings/2026-09-21-ship-sync.md").exists())
+            self.assertTrue((v / "meetings/2026-09-21-ship-sync.md").exists())
             r = run("minutes", str(recap), "--title", "Ship sync", "--date", "2026-09-21", "--vault", str(v)); self.assertEqual(r.returncode, 1)
             r = run("validate", "--vault", str(v), "--strict"); self.assertEqual(r.returncode, 0, r.stdout)
         finally:
@@ -413,7 +413,7 @@ class KitCliGraphAndRecon(unittest.TestCase):
                     self.assertIn("--date", r.stderr)
                     self.assertIn(bad, r.stderr)
                     self.assertIn("YYYY-MM-DD", r.stderr)
-            self.assertFalse(list((v / "02-meetings").glob("*ship-sync.md")), "nothing is filed on a bad date")
+            self.assertFalse(list((v / "meetings").glob("*ship-sync.md")), "nothing is filed on a bad date")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
@@ -428,7 +428,7 @@ class KitCliGraphAndRecon(unittest.TestCase):
         r = run("llm", "ask", "who owns the search relaunch", "--vault", str(VAULT), "--graph", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertIn("Facts from the vault graph", r.stdout); self.assertIn("- milestone: Pilot go/no-go", r.stdout)
-        self.assertNotIn("(05-people/alex-example.md)", r.stdout, "the owner is a confidential note: no relation names it (#52)")
+        self.assertNotIn("(people/alex-example.md)", r.stdout, "the owner is a confidential note: no relation names it (#52)")
 
 
 class CrossPlatform(unittest.TestCase):
@@ -468,7 +468,7 @@ class CrossPlatform(unittest.TestCase):
         """PowerShell 5.1 and legacy Notepad prefix a BOM; the frontmatter behind it must still be read."""
         v = temp_vault()
         try:
-            note = v / "07-knowledge/bom-note.md"
+            note = v / "knowledge/bom-note.md"
             note.write_bytes(
                 "---\ntype: concept\ntitle: BOM note\ndescription: A note written by a tool that emits a BOM.\n"
                 "sensitivity: confidential\n---\n\n# BOM note\n\nNothing links out of here.\n".encode("utf-8-sig"))
@@ -489,7 +489,7 @@ class CrossPlatform(unittest.TestCase):
             r = run("minutes", "-", "--title", "Umlaut sync", "--date", "2026-09-22", "--vault", str(v),
                     input=recap, env=dict(os.environ, PYTHONIOENCODING="cp1252"))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            note = (v / "02-meetings/2026-09-22-umlaut-sync.md").read_text(encoding="utf-8")
+            note = (v / "meetings/2026-09-22-umlaut-sync.md").read_text(encoding="utf-8")
             self.assertIn("Gr\u00f6\u00dfe pr\u00fcfen \u2014 B\u00fcro K\u00f6ln", note)
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -502,18 +502,18 @@ class CrossPlatform(unittest.TestCase):
             utf16 = v.parent / "recap-utf16.txt"; utf16.write_bytes(recap.encode("utf-16"))
             r = run("minutes", str(utf16), "--title", "UTF-16 sync", "--date", "2026-09-22", "--vault", str(v))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            self.assertIn("Gr\u00f6\u00dfe pr\u00fcfen", (v / "02-meetings/2026-09-22-utf-16-sync.md").read_text(encoding="utf-8"))
+            self.assertIn("Gr\u00f6\u00dfe pr\u00fcfen", (v / "meetings/2026-09-22-utf-16-sync.md").read_text(encoding="utf-8"))
             bom = v.parent / "recap-bom.txt"; bom.write_bytes(recap.encode("utf-8-sig"))
             r = run("minutes", str(bom), "--title", "BOM sync", "--date", "2026-09-22", "--vault", str(v))
             self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            filed = (v / "02-meetings/2026-09-22-bom-sync.md").read_text(encoding="utf-8")
+            filed = (v / "meetings/2026-09-22-bom-sync.md").read_text(encoding="utf-8")
             self.assertIn("Gr\u00f6\u00dfe pr\u00fcfen", filed); self.assertNotIn("\ufeff", filed)
             legacy = v.parent / "recap-cp1252.txt"; legacy.write_bytes(recap.encode("cp1252"))
             r = run("minutes", str(legacy), "--title", "Legacy sync", "--date", "2026-09-22", "--vault", str(v))
             self.assertEqual(r.returncode, 1)
             self.assertNotIn("Traceback", r.stderr)
             self.assertIn("re-save it as UTF-8", r.stderr)
-            self.assertFalse((v / "02-meetings/2026-09-22-legacy-sync.md").exists())
+            self.assertFalse((v / "meetings/2026-09-22-legacy-sync.md").exists())
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
@@ -543,7 +543,7 @@ class DoctorReport(unittest.TestCase):
         path: `.obsidian/plugins/*/data.json` came out as `.obsidian/plugins/*data.json` (#114)."""
         import kit
         for kept in ("'.obsidian/plugins/*/data.json'", "Read(.obsidian/plugins/*/data.json)",
-                     "09-archive/**/*.md", "notes/?/x.md"):
+                     "archive/**/*.md", "notes/?/x.md"):
             self.assertEqual(kit._scrub(kept), kept, "a relative glob is not a path to redact")
         # every place a real absolute path stands in the report is still reduced to its basename
         for raw in ("/Users/someone/Kunde-Example/m.gguf", "at /Users/someone/Kunde-Example/m.gguf",
@@ -1051,8 +1051,8 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
     def test_only_the_template_root_s_state_is_left_out(self):
         """The patterns matched at every depth: a notes folder named `cache`, or a note's
         `workspace-plan.json`, was dropped from the copy."""
-        notes = ("07-knowledge/cache/hidden-note.md", "03-projects/.kit/hidden.md",
-                 "03-projects/workspace-plan.json", "03-projects/cache")
+        notes = ("knowledge/cache/hidden-note.md", "projects/.kit/hidden.md",
+                 "projects/workspace-plan.json", "projects/cache")
         template = self.template_with({rel: "kept" for rel in notes})
         target = self.tmp / "v"
         self.init_from(template, target)
@@ -1062,7 +1062,7 @@ class InitKeepsMachineStateOutOfGit(unittest.TestCase):
 
     def test_the_template_s_kit_config_is_copied_and_its_state_is_not(self):
         """The config holds the floors and open folders; the rest of `.kit/` is per-machine."""
-        config = "# the template's floors\nconfidential_folders: [05-people]\ncollection: \"tpl\"\n"
+        config = "# the template's floors\nconfidential_folders: [people]\ncollection: \"tpl\"\n"
         template = self.template_with({".okf-vault-kit.yaml": config, ".kit/graph.json": "{}",
                                        ".kit/proposals/hidden-draft.json": "{}"})
         target = self.tmp / "v"
@@ -1357,7 +1357,7 @@ class ConfidentialStaysOutOfThePrompt(unittest.TestCase):
         r = run("llm", "ask", "what does Alex Example need from me", "--vault", str(VAULT),
                 "--search-provider", "naive", "--graph", "--dry-run")
         self.assertEqual(r.returncode, 0, r.stderr)
-        self.assertNotIn("05-people/alex-example.md", r.stdout, "a confidential hit is dropped whole, path and title too (#52)")
+        self.assertNotIn("people/alex-example.md", r.stdout, "a confidential hit is dropped whole, path and title too (#52)")
         self.assertNotIn("Delegated authority", r.stdout, "note body leaked into the prompt")
         self.assertNotIn("Rolling 1:1 agenda", r.stdout)
         self.assertIn("confidential note(s) were left out", r.stdout, "say when something was withheld")
@@ -1367,8 +1367,8 @@ class ConfidentialStaysOutOfThePrompt(unittest.TestCase):
         sys.path.insert(0, str(ROOT))
         import kit
         import kitproviders
-        self.assertTrue(kit._confidential(VAULT, kitproviders.hit_rel("qmd://vault/05-people/alex-example.md")))
-        self.assertFalse(kit._confidential(VAULT, kitproviders.hit_rel("qmd://vault/00-home/priorities.md")))
+        self.assertTrue(kit._confidential(VAULT, kitproviders.hit_rel("qmd://vault/people/alex-example.md")))
+        self.assertFalse(kit._confidential(VAULT, kitproviders.hit_rel("qmd://vault/home/priorities.md")))
 
 
 class TodosOwnerFilter(unittest.TestCase):
@@ -1502,7 +1502,7 @@ class LlmHappyPaths(unittest.TestCase):
         r = run("llm", "ask", "who leads the search relaunch and what may they decide", "--graph",
                 "--vault", str(VAULT), "--base-url", self.base, env=self.env)
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        self.assertNotIn("Delegated authority", self.prompt(), "05-people/alex-example.md is confidential")
+        self.assertNotIn("Delegated authority", self.prompt(), "people/alex-example.md is confidential")
 
     def minutes(self, reply: str):
         Answers.minutes_reply = reply
@@ -1512,7 +1512,7 @@ class LlmHappyPaths(unittest.TestCase):
         recap.write_text("We talked through the pilot and agreed to ship on Friday.", encoding="utf-8")
         r = run("minutes", str(recap), "--title", "Pilot sync", "--date", "2026-09-22", "--vault", str(v),
                 "--llm", "--base-url", self.base, env=self.env)
-        return r, v / "02-meetings/2026-09-22-pilot-sync.md"
+        return r, v / "meetings/2026-09-22-pilot-sync.md"
 
     def test_minutes_llm_adds_the_models_actions_and_decisions(self):
         r, note = self.minutes(json.dumps({"outcomes": ["pilot is on track"], "decisions": ["ship on Friday"],

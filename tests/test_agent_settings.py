@@ -66,10 +66,10 @@ class PolicyExport(_Vault):
         e = self.export()
         self.assertEqual(e["version"], 1)
         self.assertEqual(e["source"], ".okf-vault-kit.yaml")
-        # The config says 04-Areas/Board; the folder on disk is 04-areas/board, and a deny list
+        # The config says Areas/Board; the folder on disk is areas/board, and a deny list
         # matches literally, so the disk's spelling is what goes out.
-        self.assertEqual(e["confidential_folders"], ["04-areas/board"])
-        self.assertEqual(e["confidential_paths"], ["07-knowledge/**/harrier-*.md", "08-resources/exports/*.csv"])
+        self.assertEqual(e["confidential_folders"], ["areas/board"])
+        self.assertEqual(e["confidential_paths"], ["knowledge/**/harrier-*.md", "resources/exports/*.csv"])
         files = e["confidential_files"]
         for rel in (HARRIER_REL, RAISED_REL, CSV_REL, TRASH_REL, PRIVATE_REL):
             self.assertIn(rel, files)
@@ -95,26 +95,26 @@ class PolicyExport(_Vault):
         self.assertEqual(json.loads(out.read_text(encoding="utf-8")), self.export())
 
     def test_unreadable_and_unparsable_notes_are_listed_fail_closed(self):
-        (self.v / "07-knowledge/utf16.md").write_bytes("---\ntitle: W\n---\nbody\n".encode("utf-16"))
-        write(self.v, "07-knowledge/broken-yaml.md", "---\ntitle: [unclosed\n---\nbody\n")
+        (self.v / "knowledge/utf16.md").write_bytes("---\ntitle: W\n---\nbody\n".encode("utf-16"))
+        write(self.v, "knowledge/broken-yaml.md", "---\ntitle: [unclosed\n---\nbody\n")
         e = self.export()
-        for rel in ("07-knowledge/utf16.md", "07-knowledge/broken-yaml.md"):
+        for rel in ("knowledge/utf16.md", "knowledge/broken-yaml.md"):
             self.assertIn(rel, e["confidential_files"])
             self.assertIn(rel, e["unreadable"])
         self.assertTrue(set(e["unreadable"]) <= set(e["confidential_files"]))
 
     @unittest.skipIf(os.name == "nt" or (hasattr(os, "geteuid") and os.geteuid() == 0), "POSIX permissions, not root")
     def test_a_folder_the_walk_cannot_list_is_listed_as_unreadable(self):
-        locked = self.v / "07-knowledge" / "locked"
+        locked = self.v / "knowledge" / "locked"
         locked.mkdir()
         (locked / "inside.md").write_text("x\n", encoding="utf-8")
         locked.chmod(0)
         self.addCleanup(locked.chmod, 0o755)
         e = self.export()
-        self.assertIn("07-knowledge/locked/", e["confidential_files"])
-        self.assertIn("07-knowledge/locked/", e["unreadable"])
+        self.assertIn("knowledge/locked/", e["confidential_files"])
+        self.assertIn("knowledge/locked/", e["unreadable"])
         plan = kitagent.claude_code_plan(self.v, e)
-        self.assertIn("Read(./07-knowledge/locked/**)", plan.deny)
+        self.assertIn("Read(./knowledge/locked/**)", plan.deny)
 
     def test_parity_with_the_predicate_both_ways(self):
         e = self.export()
@@ -138,27 +138,27 @@ class PolicyExport(_Vault):
     def test_symlinked_files_and_folders_are_followed(self):
         outside = self.v.parent / "elsewhere"
         write(outside, "x.md", MARKED)                                  # marked, in a folder outside the vault
-        symlink(self, self.v / "03-projects/shared", outside)
-        symlink(self, self.v / "03-projects/board", Path("../04-areas/board"))     # into the declared folder
-        symlink(self, self.v / "03-projects/kestrel.md", Path("../04-areas/board/kestrel-plan.md"))
-        symlink(self, self.v / "03-projects/loop", Path(".."))         # a cycle: not followed again
+        symlink(self, self.v / "projects/shared", outside)
+        symlink(self, self.v / "projects/board", Path("../areas/board"))     # into the declared folder
+        symlink(self, self.v / "projects/kestrel.md", Path("../areas/board/kestrel-plan.md"))
+        symlink(self, self.v / "projects/loop", Path(".."))         # a cycle: not followed again
         e = self.export()
-        self.assertIn("03-projects/shared/x.md", e["confidential_files"])
-        self.assertIn("03-projects/board/", e["confidential_files"], "a link into a floor is denied whole")
-        self.assertIn("03-projects/kestrel.md", e["confidential_files"])
+        self.assertIn("projects/shared/x.md", e["confidential_files"])
+        self.assertIn("projects/board/", e["confidential_files"], "a link into a floor is denied whole")
+        self.assertIn("projects/kestrel.md", e["confidential_files"])
         # A link back up its own path is not walked again, but it is an alias for everything above
         # it: whether Claude Code resolves it before matching a deny rule was not tested, so it goes whole.
-        self.assertEqual([f for f in e["confidential_files"] if f.startswith("03-projects/loop/")], ["03-projects/loop/"])
+        self.assertEqual([f for f in e["confidential_files"] if f.startswith("projects/loop/")], ["projects/loop/"])
         plan = kitagent.claude_code_plan(self.v, e)
-        self.assertIn("Read(./03-projects/board/**)", plan.deny)
-        self.assertIn("Read(./03-projects/shared/x.md)", plan.deny)
+        self.assertIn("Read(./projects/board/**)", plan.deny)
+        self.assertIn("Read(./projects/shared/x.md)", plan.deny)
 
     def test_a_link_to_the_parent_of_a_floor_lists_the_floor_as_a_folder(self):
         # The link itself points outside the floor; the floor turns up one level below it.
-        set_config(self.v, 'confidentiality:\n  confidential_folders: ["04-areas/hr"]\n')
-        write(self.v, "04-areas/hr/pay.md", "# Pay\n")
-        write(self.v, "04-areas/hr/deep/bands.md", "# Bands\n")
-        symlink(self, self.v / "areas-alias", Path("04-areas"))
+        set_config(self.v, 'confidentiality:\n  confidential_folders: ["areas/hr"]\n')
+        write(self.v, "areas/hr/pay.md", "# Pay\n")
+        write(self.v, "areas/hr/deep/bands.md", "# Bands\n")
+        symlink(self, self.v / "areas-alias", Path("areas"))
         files = self.export()["confidential_files"]
         self.assertIn("areas-alias/hr/", files)
         self.assertEqual([f for f in files if f.startswith("areas-alias/hr/")], ["areas-alias/hr/"])
@@ -178,8 +178,8 @@ class Plan(_Vault):
     def test_entries_for_folders_paths_files_and_the_manifest(self):
         plan = kitagent.claude_code_plan(self.v, self.export())
         for perm, sbx in (("Read(./.kit/**)", "./.kit"),
-                          ("Read(./04-areas/board/**)", "./04-areas/board"),
-                          ("Read(./08-resources/exports/*.csv)", "./08-resources/exports/*.csv"),
+                          ("Read(./areas/board/**)", "./areas/board"),
+                          ("Read(./resources/exports/*.csv)", "./resources/exports/*.csv"),
                           (f"Read(./{RAISED_REL})", f"./{RAISED_REL}"),
                           (f"Read(./{CSV_REL})", f"./{CSV_REL}")):
             self.assertIn(perm, plan.deny)
@@ -207,7 +207,7 @@ class Plan(_Vault):
         self.assertNotIn("Read(./.kit/graph.json)", plan.deny, "covered by the folder already")
 
     def test_a_path_rule_over_the_config_does_not_deny_it(self):
-        write(self.v, "99-system/extra.yaml", "a: 1\n")
+        write(self.v, "system/extra.yaml", "a: 1\n")
         set_config(self.v, 'confidentiality:\n  confidential_paths: ["**/*.yaml"]\n')
         plan = kitagent.claude_code_plan(self.v, self.export())
         for entry in plan.deny_read:                 # neither as a file nor through the pattern
@@ -216,7 +216,7 @@ class Plan(_Vault):
                 kitlib.ConfidentialityPolicy.build(folders=[rel]).in_folder(kitlib.CONFIG_REL)
             self.assertFalse(denies, entry)
         self.assertNotIn("Read(./**/*.yaml)", plan.deny)
-        self.assertIn("Read(./99-system/extra.yaml)", plan.deny)       # what it matches now, one by one
+        self.assertIn("Read(./system/extra.yaml)", plan.deny)       # what it matches now, one by one
         self.assertTrue(any(".okf-vault-kit.yaml" in n and "not carried over" in n for n in plan.notes))
 
     def test_a_path_rule_without_an_extension_goes_out_in_both_spellings(self):
@@ -230,29 +230,29 @@ class Plan(_Vault):
 
     def test_a_path_rule_with_a_dot_in_its_last_name_goes_out_in_both_spellings(self):
         # No file matches yet: the spellings come from the rule, not from the files listed one by one.
-        set_config(self.v, 'confidentiality:\n  confidential_paths: ["daily/2024.11.26", "07-knowledge/Salary Review v1.2"]\n')
+        set_config(self.v, 'confidentiality:\n  confidential_paths: ["daily/2024.11.26", "knowledge/Salary Review v1.2"]\n')
         plan = kitagent.claude_code_plan(self.v, self.export())
         for spelling in ("daily/2024.11.26", "daily/2024.11.26.md",
-                         "07-knowledge/Salary Review v1.2", "07-knowledge/Salary Review v1.2.md"):
+                         "knowledge/Salary Review v1.2", "knowledge/Salary Review v1.2.md"):
             self.assertIn(f"Read(./{spelling})", plan.deny)
             self.assertIn(f"./{spelling}", plan.deny_read)
 
     def test_a_name_a_rule_cannot_match_literally_denies_its_parent_folder(self):
         for name in ("odd [x]/n[1].md", "spaced/ lead.md", "bang/!x.md", "hash/#x.md"):
-            write(self.v, f"07-knowledge/{name}", MARKED)
+            write(self.v, f"knowledge/{name}", MARKED)
         plan = kitagent.claude_code_plan(self.v, self.export())
-        # `odd [x]` itself cannot be named either, so the denial climbs to 07-knowledge, which
+        # `odd [x]` itself cannot be named either, so the denial climbs to knowledge, which
         # then covers the other three as well.
-        self.assertIn("Read(./07-knowledge/**)", plan.deny)
-        self.assertFalse([d for d in plan.deny if d.startswith("Read(./07-knowledge/") and d != "Read(./07-knowledge/**)"
+        self.assertIn("Read(./knowledge/**)", plan.deny)
+        self.assertFalse([d for d in plan.deny if d.startswith("Read(./knowledge/") and d != "Read(./knowledge/**)"
                           and "harrier-*" not in d])     # the declared path rule stays, as written
-        self.assertTrue(any("07-knowledge/" in n and "cannot match literally" in n for n in plan.notes))
+        self.assertTrue(any("knowledge/" in n and "cannot match literally" in n for n in plan.notes))
 
     def test_a_safe_parent_is_denied_on_its_own(self):
-        write(self.v, "07-knowledge/sub/n#.md", MARKED)     # * and ? cannot be file names on Windows
+        write(self.v, "knowledge/sub/n#.md", MARKED)     # * and ? cannot be file names on Windows
         plan = kitagent.claude_code_plan(self.v, self.export())
-        self.assertIn("Read(./07-knowledge/sub/**)", plan.deny)
-        self.assertNotIn("Read(./07-knowledge/**)", plan.deny)
+        self.assertIn("Read(./knowledge/sub/**)", plan.deny)
+        self.assertNotIn("Read(./knowledge/**)", plan.deny)
 
     def test_at_the_vault_root_it_refuses_and_names_only_a_count(self):
         write(self.v, "plan [draft].md", MARKED)
@@ -267,7 +267,7 @@ class Plan(_Vault):
         self.assertFalse((self.v / SETTINGS).exists())
 
     def test_literal_safe(self):
-        for rel in ("a/b.md", "05-people/Jörg Müller (CFO).md"):
+        for rel in ("a/b.md", "people/Jörg Müller (CFO).md"):
             self.assertTrue(kitagent.literal_safe(rel), rel)
         for rel in ("a/[b].md", "a/b*.md", "a/b?.md", "a\\b.md", "a/!b.md", "a/#b.md", " a/b.md", "a/b.md ", "a/b\n.md"):
             self.assertFalse(kitagent.literal_safe(rel), rel)
@@ -407,7 +407,7 @@ class Merge(_Vault):
         self.assertFalse((self.v / SETTINGS).exists())
         agent(self.v, "--apply")
         self.assertEqual(agent(self.v, "--check").returncode, 0)
-        write(self.v, "07-knowledge/new-hidden.md", MARKED)
+        write(self.v, "knowledge/new-hidden.md", MARKED)
         before = (self.v / SETTINGS).read_bytes()
         r = agent(self.v, "--check")
         self.assertEqual(r.returncode, 1)
@@ -612,12 +612,12 @@ class Doctor(_Vault):
 
     def test_drift_counts_without_paths(self):
         agent(self.v, "--apply")
-        write(self.v, "07-knowledge/new-hidden.md", MARKED)
+        write(self.v, "knowledge/new-hidden.md", MARKED)
         (self.v / CSV_REL).unlink()
         status = self.row()[1]
         self.assertTrue(status.startswith("drift: 2 to add, 2 stale"), status)
         self.assertIn("--apply", status)
-        for name in ("new-hidden", "payroll", "05-people", "04-areas"):
+        for name in ("new-hidden", "payroll", "people", "areas"):
             self.assertNotIn(name, status)
 
     def test_local_settings_that_switch_the_sandbox_off_are_drift(self):
@@ -640,38 +640,38 @@ class Doctor(_Vault):
 
     def test_an_allow_read_inside_a_denied_folder_is_flagged(self):
         agent(self.v, "--apply")
-        write(self.v, kitagent.LOCAL_SETTINGS_REL, json.dumps({"sandbox": {"filesystem": {"allowRead": ["./04-areas/board/x"]}}}))
+        write(self.v, kitagent.LOCAL_SETTINGS_REL, json.dumps({"sandbox": {"filesystem": {"allowRead": ["./areas/board/x"]}}}))
         self.assertIn("1 allowRead entry re-open denied paths", self.row()[1])
         write(self.v, kitagent.LOCAL_SETTINGS_REL, json.dumps({"sandbox": {"filesystem": {"allowRead": ["./"]}}}))
         self.assertEqual(self.row()[1], "ok")     # a wider allow does not beat a narrower deny
 
     def test_reopens_is_conservative_about_globs_case_and_symlinked_prefixes(self):
         root = self.v.resolve()
-        denied = ["./05-people", "./08-resources/exports/*.csv"]
-        for allow in ("./0*/alice.md", "./05-peo*/**", "./05-PEOPLE/x.md", "./**", "./08-resources/exports/a.csv",
-                      f"{root}/05-people/x.md"):
+        denied = ["./people", "./resources/exports/*.csv"]
+        for allow in ("./p*/alice.md", "./peo*/**", "./PEOPLE/x.md", "./**", "./resources/exports/a.csv",
+                      f"{root}/people/x.md"):
             self.assertTrue(kitagent._reopens(root, allow, denied), allow)
         alias = self.v.parent / "alias"
         symlink(self, alias, self.v)
-        self.assertTrue(kitagent._reopens(root, f"{alias}/05-people/x.md", denied), "an absolute path through a link")
-        for allow in ("./", "./04-areas/**", "./05", "./06-*/x.md"):
+        self.assertTrue(kitagent._reopens(root, f"{alias}/people/x.md", denied), "an absolute path through a link")
+        for allow in ("./", "./areas/**", "./05", "./06-*/x.md"):
             self.assertFalse(kitagent._reopens(root, allow, denied), allow)
 
     def test_reopens_tells_a_sibling_with_the_same_prefix_from_a_glob_cut_mid_name(self):
         root = self.v.resolve()
-        denied = ["./05-people", "./08-resources/exports/*.csv"]
-        # The literal start ends mid-name: `05-peo*` matches `05-people` itself.
-        for allow in ("./05-peo*", "./05-people*", "./08-resources/exp*/a.csv"):
+        denied = ["./people", "./resources/exports/*.csv"]
+        # The literal start ends mid-name: `peo*` matches `people` itself.
+        for allow in ("./peo*", "./people*", "./resources/exp*/a.csv"):
             self.assertTrue(kitagent._reopens(root, allow, denied), allow)
         # A complete other name that merely starts the same reaches neither denied path.
-        for allow in ("./05-people-public/**", "./05-people-public/*.md", "./08-resources/exports-old/*",
-                      "./08-resources/exports-old/a.csv"):
+        for allow in ("./people-public/**", "./people-public/*.md", "./resources/exports-old/*",
+                      "./resources/exports-old/a.csv"):
             self.assertFalse(kitagent._reopens(root, allow, denied), allow)
 
     def test_a_negation_after_the_kits_rules_is_flagged(self):
         agent(self.v, "--apply")
         s = read_settings(self.v)
-        s["permissions"]["deny"].append("Read(!04-areas/board/agenda.md)")
+        s["permissions"]["deny"].append("Read(!areas/board/agenda.md)")
         write(self.v, SETTINGS, json.dumps(s))
         self.assertIn("1 Read(!…) negation(s) after the kit's rules", self.row()[1])
         s["permissions"]["deny"].insert(0, s["permissions"]["deny"].pop())     # listed first, it carves nothing
@@ -697,7 +697,7 @@ class Doctor(_Vault):
 
     def test_doctor_row_and_report_name_no_confidential_path(self):
         agent(self.v, "--apply")
-        write(self.v, "07-knowledge/new-hidden.md", MARKED)
+        write(self.v, "knowledge/new-hidden.md", MARKED)
         report = self.v.parent / "doctor.txt"
         r = run("doctor", "--vault", str(self.v), "--report", str(report), "--base-url", "http://127.0.0.1:9/v1")
         line = next(x for x in r.stdout.splitlines() if x.startswith("agent settings (claude-code)"))

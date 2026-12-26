@@ -15,10 +15,10 @@ class Hubs(unittest.TestCase):
     def test_drift_detected_and_applied(self):
         v = temp_vault()
         try:
-            kitlib.set_frontmatter(v / "03-projects/search-relaunch.md", {"health": "green", "milestone": "Pilot live", "due": "2026-10-01"})
-            (v / "03-projects/new-thing.md").write_text("---\ntype: project\ntitle: New thing\ndescription: A brand new project.\nstate: active\nhealth: green\nowner: me\n---\n# New thing\n", encoding="utf-8")
-            kitlib.set_frontmatter(v / "06-decisions/2026-09-08-adopt-qmd-for-local-search.md", {"state": "open"})
-            (v / "06-decisions/2026-09-12-second.md").write_text("---\ntype: decision\ntitle: Second decision\ndescription: d\ndate: 2026-09-12\nstate: decided\nproject: \"[Search relaunch](../03-projects/search-relaunch.md)\"\n---\n# Second\n", encoding="utf-8")
+            kitlib.set_frontmatter(v / "projects/search-relaunch.md", {"health": "green", "milestone": "Pilot live", "due": "2026-10-01"})
+            (v / "projects/new-thing.md").write_text("---\ntype: project\ntitle: New thing\ndescription: A brand new project.\nstate: active\nhealth: green\nowner: me\n---\n# New thing\n", encoding="utf-8")
+            kitlib.set_frontmatter(v / "decisions/2026-09-08-adopt-qmd-for-local-search.md", {"state": "open"})
+            (v / "decisions/2026-09-12-second.md").write_text("---\ntype: decision\ntitle: Second decision\ndescription: d\ndate: 2026-09-12\nstate: decided\nproject: \"[Search relaunch](../projects/search-relaunch.md)\"\n---\n# Second\n", encoding="utf-8")
             changes = kitrecon.reconcile(v)
             codes = [(c.code, c.file) for c in changes]
             self.assertIn(("hub_drift", kitrecon.PROJECT_HUB), codes)
@@ -47,10 +47,10 @@ class Hubs(unittest.TestCase):
     def test_superseded_state_applied(self):
         v = temp_vault()
         try:
-            (v / "06-decisions/2026-09-20-newer.md").write_text("---\ntype: decision\ntitle: Newer\ndescription: d\ndate: 2026-09-20\nstate: decided\nproject: \"[Search relaunch](../03-projects/search-relaunch.md)\"\nsupersedes: \"[old](2026-09-08-adopt-qmd-for-local-search.md)\"\n---\n# Newer\n", encoding="utf-8")
+            (v / "decisions/2026-09-20-newer.md").write_text("---\ntype: decision\ntitle: Newer\ndescription: d\ndate: 2026-09-20\nstate: decided\nproject: \"[Search relaunch](../projects/search-relaunch.md)\"\nsupersedes: \"[old](2026-09-08-adopt-qmd-for-local-search.md)\"\n---\n# Newer\n", encoding="utf-8")
             changes = kitrecon.reconcile(v, apply=True)
             self.assertIn("state_conflict", [c.code for c in changes])
-            note = kitlib.parse_note(v / "06-decisions/2026-09-08-adopt-qmd-for-local-search.md", v)
+            note = kitlib.parse_note(v / "decisions/2026-09-08-adopt-qmd-for-local-search.md", v)
             self.assertEqual(note.frontmatter["state"], "superseded")
             self.assertEqual(kitrecon.reconcile(v), [])
         finally:
@@ -93,7 +93,7 @@ class Todos(unittest.TestCase):
     def test_conflict_found_when_the_done_copy_carries_a_done_date(self):
         v = temp_vault()
         try:
-            (v / "02-meetings/x.md").write_text("---\ntype: meeting\ndescription: x\ndate: 2026-09-10\n---\n"
+            (v / "meetings/x.md").write_text("---\ntype: meeting\ndescription: x\ndate: 2026-09-10\n---\n"
                                                 "- [x] Prepare go/no-go one-pager — me ✅ 2026-09-12\n", encoding="utf-8")
             rep = kitrecon.todo_report(v, today=dt.date(2026, 9, 14))
             self.assertEqual(len(rep.done_conflicts), 1)
@@ -111,12 +111,12 @@ class Todos(unittest.TestCase):
     def test_duplicates_conflicts_and_sync(self):
         v = temp_vault()
         try:
-            (v / "02-meetings/x.md").write_text("---\ntype: meeting\ndescription: x\ndate: 2026-09-10\n---\n- [x] Prepare go/no-go one-pager — me, due 2026-09-17\n", encoding="utf-8")
+            (v / "meetings/x.md").write_text("---\ntype: meeting\ndescription: x\ndate: 2026-09-10\n---\n- [x] Prepare go/no-go one-pager — me, due 2026-09-17\n", encoding="utf-8")
             rep = kitrecon.todo_report(v, today=dt.date(2026, 9, 14))
             self.assertEqual(len(rep.done_conflicts), 1)
             rep = kitrecon.todo_report(v, today=dt.date(2026, 9, 14), sync_done=True)
             self.assertEqual(len(rep.synced), 1)
-            self.assertIn("- [x] Prepare go/no-go one-pager — me, due 2026-09-17", (v / "03-projects/search-relaunch.md").read_text(encoding="utf-8"))
+            self.assertIn("- [x] Prepare go/no-go one-pager — me, due 2026-09-17", (v / "projects/search-relaunch.md").read_text(encoding="utf-8"))
             self.assertEqual(kitrecon.todo_report(v, today=dt.date(2026, 9, 14)).done_conflicts, [])
             out = kitrecon.write_digest(v, kitrecon.todo_report(v, today=dt.date(2026, 9, 14)))
             text = out.read_text(encoding="utf-8")
@@ -151,9 +151,9 @@ class Minutes(unittest.TestCase):
             # meeting confidential; log.md and the daily note then name it without its title
             # (covered in test_confidential_writers, as is the "plain" mode).
             m = kitrecon.file_minutes(v, RECAP, "Latency check-in", dt.date(2026, 9, 15), daily=True)
-            self.assertEqual(m.path, "02-meetings/2026-09-15-latency-check-in.md")
-            self.assertEqual(set(m.people), {"05-people/alex-example.md", "05-people/sam-example.md"})
-            self.assertEqual(m.project, "03-projects/search-relaunch.md")
+            self.assertEqual(m.path, "meetings/2026-09-15-latency-check-in.md")
+            self.assertEqual(set(m.people), {"people/alex-example.md", "people/sam-example.md"})
+            self.assertEqual(m.project, "projects/search-relaunch.md")
             note = kitlib.parse_note(v / m.path, v)
             self.assertIsNone(note.fm_error); self.assertEqual(note.frontmatter["type"], "meeting")
             self.assertEqual(note.frontmatter["people"], ["Alex Example", "Sam Example"])
@@ -165,7 +165,7 @@ class Minutes(unittest.TestCase):
             self.assertEqual(kitlib.validate_okf(v).errors, []); self.assertEqual(kitlib.check_links(v).errors, [])
             g = kitgraph.build_graph(v)
             self.assertEqual([f.render() for f in g.findings], [])
-            self.assertIn((m.path, "project", "03-projects/search-relaunch.md", "frontmatter"), g.edges)
+            self.assertIn((m.path, "project", "projects/search-relaunch.md", "frontmatter"), g.edges)
             self.assertIn("Filed a meeting note marked confidential", (v / "log.md").read_text(encoding="utf-8"))
             self.assertIn("Meeting filed: a note marked confidential", kitlib.daily_note_path(v, dt.date(2026, 9, 15)).read_text(encoding="utf-8"))
             with self.assertRaises(FileExistsError):
@@ -178,7 +178,7 @@ class Minutes(unittest.TestCase):
         v = temp_vault()
         try:
             m = kitrecon.file_minutes(v, "nothing structured here", "Quick chat", dt.date(2026, 9, 16), people=["Sam", "Unknown Person"], dry_run=True)
-            self.assertEqual(m.people, ["05-people/sam-example.md"]); self.assertEqual(m.unresolved, ["Unknown Person"])
+            self.assertEqual(m.people, ["people/sam-example.md"]); self.assertEqual(m.unresolved, ["Unknown Person"])
             self.assertEqual(m.names, ["Sam Example", "Unknown Person"], "an unknown name is kept as written")
             self.assertFalse((v / m.path).exists())
         finally:
@@ -213,7 +213,7 @@ class HubRows(unittest.TestCase):
     def test_space_named_project_row_round_trips(self):
         v = temp_vault()
         try:
-            (v / "03-projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
+            (v / "projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
             first = kitrecon.reconcile(v, apply=True, today=dt.date(2026, 9, 14))
             self.assertEqual([c.code for c in first if c.applied], ["hub_missing_row"])
             hub = (v / kitrecon.PROJECT_HUB).read_text(encoding="utf-8")
@@ -228,7 +228,7 @@ class HubRows(unittest.TestCase):
     def test_hand_written_percent_encoded_row_is_recognised(self):
         v = temp_vault()
         try:
-            (v / "03-projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
+            (v / "projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
             hub = v / kitrecon.PROJECT_HUB
             text = hub.read_text(encoding="utf-8")
             row = next(l for l in text.splitlines() if "Search relaunch" in l)
@@ -247,7 +247,7 @@ class HubRows(unittest.TestCase):
             cells = row.split(" | ")
             cells[-1] = "CI \\| CD pipeline for docs portal |"
             hub.write_text(text.replace(row, " | ".join(cells)), encoding="utf-8", newline="\n")
-            kitlib.set_frontmatter(v / "03-projects/search-relaunch.md", {"health": "green"})
+            kitlib.set_frontmatter(v / "projects/search-relaunch.md", {"health": "green"})
             applied = kitrecon.reconcile(v, apply=True, today=dt.date(2026, 9, 14))
             self.assertEqual([c.code for c in applied if c.applied], ["hub_drift"])
             out = next(l for l in hub.read_text(encoding="utf-8").splitlines() if "Search relaunch" in l)
@@ -264,11 +264,11 @@ class TodoSyncSafety(unittest.TestCase):
     def test_another_owner_is_never_ticked(self):
         v = temp_vault()
         try:
-            (v / "02-meetings/a.md").write_text("---\ntype: meeting\ndescription: a\ndate: 2026-09-10\n---\n- [x] Prepare the quarterly review deck — alice, due 2026-09-10\n", encoding="utf-8", newline="\n")
-            (v / "02-meetings/b.md").write_text("---\ntype: meeting\ndescription: b\ndate: 2026-09-11\n---\n- [ ] Prepare the quarterly review deck — bob, due 2026-10-01\n", encoding="utf-8", newline="\n")
+            (v / "meetings/a.md").write_text("---\ntype: meeting\ndescription: a\ndate: 2026-09-10\n---\n- [x] Prepare the quarterly review deck — alice, due 2026-09-10\n", encoding="utf-8", newline="\n")
+            (v / "meetings/b.md").write_text("---\ntype: meeting\ndescription: b\ndate: 2026-09-11\n---\n- [ ] Prepare the quarterly review deck — bob, due 2026-10-01\n", encoding="utf-8", newline="\n")
             rep = kitrecon.todo_report(v, today=dt.date(2026, 9, 14), sync_done=True)
             self.assertEqual([t.file for t in rep.synced], [], "different owner and due date, different commitment")
-            self.assertIn("- [ ] Prepare the quarterly review deck — bob", (v / "02-meetings/b.md").read_text(encoding="utf-8"))
+            self.assertIn("- [ ] Prepare the quarterly review deck — bob", (v / "meetings/b.md").read_text(encoding="utf-8"))
             self.assertTrue(any("Prepare the quarterly review deck" in g[0].text for g in rep.done_conflicts), "still surfaced as a conflict")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -292,12 +292,12 @@ class EntityDetection(unittest.TestCase):
         v = temp_vault()
         try:
             for slug, title in (("will-turner", "Will Turner"), ("mark-weber", "Mark Weber"), ("max-grant", "Max Grant")):
-                (v / f"05-people/{slug}.md").write_text(f"---\ntype: person\ntitle: {title}\ndescription: A person.\ntags: [person]\nsensitivity: personal\n---\n# {title}\n", encoding="utf-8", newline="\n")
+                (v / f"people/{slug}.md").write_text(f"---\ntype: person\ntitle: {title}\ndescription: A person.\ntags: [person]\nsensitivity: personal\n---\n# {title}\n", encoding="utf-8", newline="\n")
             g = kitgraph.build_graph(v)
             people, _ = kitrecon.detect_entities("We will ship on Friday, mark the release as final and grant max access.", g)
             self.assertEqual(people, [], "ordinary words are not attendees")
             people, _ = kitrecon.detect_entities("Will and Mark Weber joined; Max took the notes.", g)
-            self.assertEqual(sorted(people), ["05-people/mark-weber.md", "05-people/max-grant.md", "05-people/will-turner.md"])
+            self.assertEqual(sorted(people), ["people/mark-weber.md", "people/max-grant.md", "people/will-turner.md"])
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
 
@@ -308,11 +308,11 @@ class FrontmatterAndLogFidelity(unittest.TestCase):
     def test_untouched_frontmatter_survives_a_single_key_edit(self):
         v = temp_vault()
         try:
-            note = v / "06-decisions/2026-09-08-adopt-qmd-for-local-search.md"
+            note = v / "decisions/2026-09-08-adopt-qmd-for-local-search.md"
             text = note.read_text(encoding="utf-8")
             note.write_text(text.replace("state: decided", "state: decided   # revisit after the pilot")
                                 .replace("description: Use qmd", "description: >-\n  Use qmd"), encoding="utf-8", newline="\n")
-            (v / "06-decisions/2026-09-20-newer.md").write_text("---\ntype: decision\ntitle: Newer\ndescription: d\ndate: 2026-09-20\nstate: decided\nproject: \"[Search relaunch](../03-projects/search-relaunch.md)\"\nsupersedes: \"[old](2026-09-08-adopt-qmd-for-local-search.md)\"\n---\n# Newer\n", encoding="utf-8", newline="\n")
+            (v / "decisions/2026-09-20-newer.md").write_text("---\ntype: decision\ntitle: Newer\ndescription: d\ndate: 2026-09-20\nstate: decided\nproject: \"[Search relaunch](../projects/search-relaunch.md)\"\nsupersedes: \"[old](2026-09-08-adopt-qmd-for-local-search.md)\"\n---\n# Newer\n", encoding="utf-8", newline="\n")
             kitrecon.reconcile(v, apply=True, today=dt.date(2026, 9, 20))
             out = note.read_text(encoding="utf-8")
             self.assertIn("state: superseded", out)
@@ -326,11 +326,11 @@ class FrontmatterAndLogFidelity(unittest.TestCase):
     def test_empty_frontmatter_block_and_new_key(self):
         v = temp_vault()
         try:
-            note = v / "03-projects/bare.md"
+            note = v / "projects/bare.md"
             note.write_text("---\n---\nbody\n", encoding="utf-8", newline="\n")
             kitlib.set_frontmatter(note, {"state": "done"})
             self.assertEqual(note.read_text(encoding="utf-8"), "---\nstate: done\n---\nbody\n")
-            plain = v / "03-projects/plain.md"
+            plain = v / "projects/plain.md"
             plain.write_text("---\ntype: project\ntitle: Alpha rollout\ndescription: Rollout plan\n---\nBody\n", encoding="utf-8", newline="\n")
             kitlib.set_frontmatter(plain, {"state": "done"})
             self.assertEqual(plain.read_text(encoding="utf-8"), "---\ntype: project\ntitle: Alpha rollout\ndescription: Rollout plan\nstate: done\n---\nBody\n")
@@ -370,11 +370,11 @@ class MinutesSections(unittest.TestCase):
     def test_project_ref_to_a_space_named_note_resolves(self):
         v = temp_vault()
         try:
-            (v / "03-projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
+            (v / "projects/Customer Portal.md").write_text(PROJECT_NOTE.format(title="Customer Portal"), encoding="utf-8", newline="\n")
             m = kitrecon.file_minutes(v, "Outcome: fine.", "Portal sync", dt.date(2026, 9, 15), project="Customer Portal")
             self.assertIn("Customer%20Portal.md", (v / m.path).read_text(encoding="utf-8"))
             g = kitgraph.build_graph(v)
-            self.assertIn((m.path, "project", "03-projects/Customer Portal.md", "frontmatter"), g.edges, "the written ref resolves back")
+            self.assertIn((m.path, "project", "projects/Customer Portal.md", "frontmatter"), g.edges, "the written ref resolves back")
             self.assertEqual([f.render() for f in g.findings if f.node == m.path], [], "no unresolved reference")
         finally:
             shutil.rmtree(v.parent, ignore_errors=True)
@@ -397,7 +397,7 @@ class UndecodableFiles(unittest.TestCase):
 
     def test_an_unreadable_hub_is_a_finding_and_the_other_passes_still_run(self):
         (self.v / kitrecon.PROJECT_HUB).write_bytes(self.UTF16)
-        kitlib.set_frontmatter(self.v / "06-decisions/2026-09-08-adopt-qmd-for-local-search.md", {"state": "open"})
+        kitlib.set_frontmatter(self.v / "decisions/2026-09-08-adopt-qmd-for-local-search.md", {"state": "open"})
         codes = [(c.code, c.file) for c in kitrecon.reconcile(self.v)]
         self.assertIn(("hub_unreadable", kitrecon.PROJECT_HUB), codes)
         self.assertIn(("priorities_missing_open_decision", kitrecon.PRIORITIES), codes,
@@ -411,11 +411,11 @@ class UndecodableFiles(unittest.TestCase):
         self.assertTrue(any(s.startswith("log.md") for s in m.skipped), m.skipped)
 
     def test_an_unreadable_meeting_template_still_files_a_conforming_note(self):
-        (self.v / "90-templates/meeting.md").write_bytes(self.UTF16)
+        (self.v / "templates/meeting.md").write_bytes(self.UTF16)
         m = kitrecon.file_minutes(self.v, "Decision: ship it.", "Repro sync", dt.date(2026, 9, 15))
         note = kitlib.parse_note(self.v / m.path, self.v)
         self.assertEqual(note.frontmatter["type"], "meeting")
-        self.assertTrue(any(s.startswith("90-templates/meeting.md") for s in m.skipped), m.skipped)
+        self.assertTrue(any(s.startswith("templates/meeting.md") for s in m.skipped), m.skipped)
 
     def test_an_unreadable_daily_note_is_named_rather_than_appended_to(self):
         day = dt.date(2026, 9, 15)

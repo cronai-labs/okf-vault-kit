@@ -64,7 +64,7 @@ class LocalLlmEndToEnd(unittest.TestCase):
         hybrid search' equally, and a 2B model picks whichever it likes. What a correct answer
         cannot do is come back empty or truncated mid-sentence.
         """
-        note = (VAULT / "06-decisions/2026-09-08-adopt-qmd-for-local-search.md").read_text(encoding="utf-8")
+        note = (VAULT / "decisions/2026-09-08-adopt-qmd-for-local-search.md").read_text(encoding="utf-8")
         b = budget(200)
         data = chat({"model": self.model, "max_tokens": b, "temperature": 0,
                      "messages": [{"role": "system", "content": "Answer only from the provided note. One sentence."},

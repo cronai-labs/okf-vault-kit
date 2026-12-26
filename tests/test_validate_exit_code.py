@@ -87,13 +87,13 @@ class AMisplacedDayNoteIsAHygieneFinding(unittest.TestCase):
     def setUp(self):
         self.vault = temp_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, ignore_errors=True)
-        note = self.vault / "01-journal" / "daily" / "2026-10-19.md"
+        note = self.vault / "journal" / "daily" / "2026-10-19.md"
         note.write_text("---\ntype: daily\ndescription: probe\ndate: 2026-10-19\n---\n",
                         encoding="utf-8", newline="\n")
 
     def test_it_is_reported_and_does_not_fail_validate(self):
         r = validate(self.vault)
-        self.assertIn("warn   01-journal/daily/2026-10-19.md: ", r.stdout)
+        self.assertIn("warn   journal/daily/2026-10-19.md: ", r.stdout)
         self.assertEqual(r.returncode, 0, r.stdout)
 
     def test_strict_fails_on_it(self):
@@ -107,10 +107,10 @@ class FrontmatterAConstructorCannotBuildIsAFindingNotATraceback(unittest.TestCas
     `graph build` with a traceback (#114, #108); each is now what a YAML error is: a finding."""
 
     CASES = {
-        "07-knowledge/bad-date.md": "created: 2026-02-30",
-        "07-knowledge/bad-bool.md": "flag: !!bool x",
-        "07-knowledge/bad-int.md": "count: !!int ''",
-        "07-knowledge/bad-timestamp.md": "created: !!timestamp x",
+        "knowledge/bad-date.md": "created: 2026-02-30",
+        "knowledge/bad-bool.md": "flag: !!bool x",
+        "knowledge/bad-int.md": "count: !!int ''",
+        "knowledge/bad-timestamp.md": "created: !!timestamp x",
     }
 
     def setUp(self):

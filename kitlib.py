@@ -1287,8 +1287,9 @@ class Layout:
 def vault_layout(root: Path | None) -> Layout:
     """The folder of every role: the one function every reader and writer asks (#113). Never raises.
 
-    What `layout:` declares; else, for templates, the folder Obsidian's templates.json names; else the
-    numbered name, unless only the plain one is there. A config that cannot be read declares nothing here,
+    What `layout:` declares; else, for templates, the folder Obsidian's templates.json names; else the one of
+    the kit's two names that is there, the numbered one if both are. A folder that is not there gets the kind of
+    name the others have, the plain one if there are none. A config that cannot be read declares nothing here,
     and is refused by every caller that writes or shows a note.
     """
     try:
@@ -1296,12 +1297,14 @@ def vault_layout(root: Path | None) -> Layout:
     except PolicyConfigError:
         declared = {}
     paths = {}
+    is_there = {n: root is not None and (Path(root) / n).is_dir() for role, n in ROLES.items() if n != role}
     for role, numbered in ROLES.items():
         path = declared.get(role)
         if path is None and role == "templates" and root is not None:
             path = template_folder(root)[0]
         if path is None:
-            path = role if root is not None and not (Path(root) / numbered).is_dir() and (Path(root) / role).is_dir() else numbered
+            plain_there = root is not None and (Path(root) / role).is_dir()
+            path = numbered if is_there.get(numbered) or (any(is_there.values()) and not plain_there) else role
         paths[role] = path
     for hub, (role, name) in HUBS.items():
         paths[hub] = declared.get(hub, f"{paths[role]}/{name}")

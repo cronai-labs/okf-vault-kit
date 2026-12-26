@@ -50,7 +50,7 @@ the state the documentation told users to create.
 - A **scalar** frontmatter reference to a sample cannot be pruned automatically, because removing
   the key might remove a required one. No shipped sample is referenced that way; if one ever is,
   `examples remove` must grow a decision for it rather than guess.
-- `99-system/conventions.md` teaches a filename in a code span that happens to name a sample.
+- `system/conventions.md` teaches a filename in a code span that happens to name a sample.
   Removal is keyed on markdown *links*, so that line survives — deliberately.
 
 ## Re-check triggers

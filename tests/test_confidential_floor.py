@@ -29,31 +29,31 @@ import vault_bridge as ob
 
 # The folder rule is spelled in another case than the folder on disk: matching is case-insensitive.
 CONFIG = """confidentiality:
-  confidential_folders: ["04-Areas/Board"]
-  confidential_paths: ["08-resources/exports/*.csv", "07-knowledge/**/harrier-*.md"]
+  confidential_folders: ["Areas/Board"]
+  confidential_paths: ["resources/exports/*.csv", "knowledge/**/harrier-*.md"]
 """
 # No frontmatter at all: only the floor can hide it.
-NO_FM_REL = "04-areas/board/kestrel-plan.md"
+NO_FM_REL = "areas/board/kestrel-plan.md"
 NO_FM = "# Kestrel plan\n\nKESTREL-BODY board pack, kestrel terms.\n\n- [ ] KESTREL-TASK review the kestrel board pack — me, due 2026-09-15\n"
 # Inside the floor, but its own label says internal: it stays confidential and validate warns.
-LABELLED_REL = "04-areas/board/osprey-minutes.md"
+LABELLED_REL = "areas/board/osprey-minutes.md"
 LABELLED = ("---\ntype: meeting\ntitle: Osprey minutes\ndescription: OSPREY-DESC kestrel board minutes\n"
             "sensitivity: internal\n---\n# Osprey minutes\n\nOSPREY-BODY kestrel.\n\n"
             "- [ ] OSPREY-TASK circulate the kestrel minutes — me, due 2026-09-16\n")
 # Hidden by a `**` path rule, nested two folders down, with no sensitivity of its own.
-HARRIER_REL = "07-knowledge/deep/nested/harrier-notes.md"
+HARRIER_REL = "knowledge/deep/nested/harrier-notes.md"
 HARRIER = ("---\ntype: concept\ntitle: Harrier notes\ndescription: HARRIER-DESC kestrel background\n---\n"
            "# Harrier notes\n\nHARRIER-BODY kestrel.\n\n- [ ] HARRIER-TASK file the kestrel background — me, due 2026-09-17\n")
 # Raises itself inside an open folder.
-RAISED_REL = "04-areas/heron.md"
+RAISED_REL = "areas/heron.md"
 RAISED = ("---\ntype: area\ntitle: Heron\ndescription: HERON-DESC kestrel adjacent\nsensitivity: confidential\n---\n"
           "# Heron\n\nHERON-BODY kestrel.\n\n- [ ] HERON-TASK keep heron quiet — me, due 2026-09-18\n")
 # An open note the same question finds, so `llm ask` has something to send.
-OPEN_REL = "04-areas/plover.md"
+OPEN_REL = "areas/plover.md"
 OPEN = ("---\ntype: area\ntitle: Plover\ndescription: PLOVER-DESC kestrel public summary\nsensitivity: internal\n---\n"
         "# Plover\n\nPLOVER-BODY kestrel public summary.\n\n- [ ] PLOVER-TASK publish the kestrel summary — me, due 2026-09-19\n")
-CSV_REL = "08-resources/exports/payroll.csv"
-CSV_OPEN_REL = "08-resources/public.csv"
+CSV_REL = "resources/exports/payroll.csv"
+CSV_OPEN_REL = "resources/public.csv"
 
 FLOOR_NOTES = (NO_FM_REL, LABELLED_REL, HARRIER_REL)
 HIDDEN_NOTES = (*FLOOR_NOTES, RAISED_REL)
@@ -125,14 +125,14 @@ class TheFloorDecides(_FloorVault):
         self.assertNotIn(f"warn   {HARRIER_REL}:", r.stdout, "no label of its own, nothing to warn about")
 
     def test_matching_ignores_case_and_spelling(self):
-        for rel in ("04-AREAS/board/kestrel-plan.md", "04-areas\\Board\\kestrel-plan", "./04-areas/board/x/../kestrel-plan.md",
-                    "08-Resources/Exports/PAYROLL.CSV"):
+        for rel in ("AREAS/board/kestrel-plan.md", "areas\\Board\\kestrel-plan", "./areas/board/x/../kestrel-plan.md",
+                    "Resources/Exports/PAYROLL.CSV"):
             self.assertTrue(kitlib.confidentiality_policy(self.vault).covers(rel), rel)
-        self.assertTrue(kitlib.is_confidential(self.vault, "04-AREAS/BOARD/kestrel-plan.md"))
+        self.assertTrue(kitlib.is_confidential(self.vault, "AREAS/BOARD/kestrel-plan.md"))
 
     def test_a_folder_rule_does_not_match_a_sibling_with_the_same_prefix(self):
-        write(self.vault, "04-areas/boardroom.md", "---\ntype: area\ntitle: Boardroom\n---\n# Boardroom\n")
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/boardroom.md"), False)
+        write(self.vault, "areas/boardroom.md", "---\ntype: area\ntitle: Boardroom\n---\n# Boardroom\n")
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/boardroom.md"), False)
 
     def test_star_stays_in_its_segment_and_double_star_crosses(self):
         pol = kitlib.ConfidentialityPolicy.build(paths=["a/*.csv", "b/**/c-*.md", "d/**"])
@@ -147,26 +147,26 @@ class TheFloorDecides(_FloorVault):
     def test_a_rule_without_an_extension_covers_the_note_both_ways(self):
         # The note gets one verdict however it is referenced: the rule was only ever compared with
         # the reference plus `.md`, never with itself plus `.md`.
-        pol = kitlib.ConfidentialityPolicy.build(paths=["07-knowledge/salary-review", "a/plan?"])
-        for ref in ("07-knowledge/salary-review", "07-knowledge/salary-review.md", "a/plan1.md", "a/plan1"):
+        pol = kitlib.ConfidentialityPolicy.build(paths=["knowledge/salary-review", "a/plan?"])
+        for ref in ("knowledge/salary-review", "knowledge/salary-review.md", "a/plan1.md", "a/plan1"):
             self.assertTrue(pol.covers(ref), ref)
-        self.assertFalse(pol.covers("07-knowledge/salary-review-2.md"))
-        self.assertEqual(kitlib.path_rule_spellings("07-knowledge/salary-review"),
-                         ("07-knowledge/salary-review", "07-knowledge/salary-review.md"))
+        self.assertFalse(pol.covers("knowledge/salary-review-2.md"))
+        self.assertEqual(kitlib.path_rule_spellings("knowledge/salary-review"),
+                         ("knowledge/salary-review", "knowledge/salary-review.md"))
         for rule in ("x/plan.md", "x/Plan.MD", "x/plan-*", "x/**"):
             self.assertEqual(kitlib.path_rule_spellings(rule), (rule,), "`.md` already, or a `*` that matches it already")
-        for rule in ("x/*.csv", "daily/2024.11.26", "07-knowledge/Salary Review v1.2"):
+        for rule in ("x/*.csv", "daily/2024.11.26", "knowledge/Salary Review v1.2"):
             self.assertEqual(kitlib.path_rule_spellings(rule), (rule, rule + ".md"), "a dot is not `.md`")
 
     def test_a_rule_whose_last_name_holds_a_dot_covers_the_note(self):
         # `2024.11.26` read as a name with the extension `.26`: the rule got no `.md` spelling, hid
         # nothing, and validate called it a misspelling.
         notes = {"daily/2024.11.26.md": "# Day\n\nDOTDAY-BODY\n",
-                 "07-knowledge/Salary Review v1.2.md": "---\ntype: concept\ntitle: Pay bands\n---\n# Pay\n\nDOTSAL-BODY\n"}
+                 "knowledge/Salary Review v1.2.md": "---\ntype: concept\ntitle: Pay bands\n---\n# Pay\n\nDOTSAL-BODY\n"}
         for rel, text in notes.items():
             write(self.vault, rel, text)
         self.assertTrue(set(notes) <= {n.path for n in kitgraph.build_graph(self.vault).nodes.values()}, "the fixture")
-        set_config(self.vault, 'confidentiality:\n  confidential_paths: ["daily/2024.11.26", "07-knowledge/Salary Review v1.2"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_paths: ["daily/2024.11.26", "knowledge/Salary Review v1.2"]\n')
         index = kitlib.build_index(self.vault)
         graph = json.dumps(kitgraph.to_json(kitgraph.redact_vault(kitgraph.build_graph(self.vault), self.vault)), default=str)
         for rel in notes:
@@ -181,15 +181,15 @@ class TheFloorDecides(_FloorVault):
 
     def test_a_path_rule_ending_in_a_slash_points_to_the_folders_key(self):
         with self.assertRaisesRegex(kitlib.PolicyConfigError, "confidential_folders"):
-            kitlib.parse_confidentiality({"confidentiality": {"confidential_paths": ["05-people/"]}})
+            kitlib.parse_confidentiality({"confidentiality": {"confidential_paths": ["people/"]}})
         with self.assertRaisesRegex(kitlib.PolicyConfigError, r"only \* \? and \*\*"):
             kitlib.parse_confidentiality({"confidentiality": {"confidential_paths": ["exports/[0-9]*.csv"]}})
 
     def test_validate_warns_about_a_path_rule_that_matches_no_file(self):
-        set_config(self.vault, CONFIG.replace('"07-knowledge/**/harrier-*.md"', '"07-knowledge/**/harrier-*.md", "nowhere/*.pdf"'))
+        set_config(self.vault, CONFIG.replace('"knowledge/**/harrier-*.md"', '"knowledge/**/harrier-*.md", "nowhere/*.pdf"'))
         r = run("validate", "--vault", str(self.vault))
         self.assertIn("warn   .okf-vault-kit.yaml: path rule 'nowhere/*.pdf' matches no file in the vault", r.stdout)
-        self.assertNotIn("path rule '08-resources/exports/*.csv' matches no file", r.stdout, "it matches payroll.csv")
+        self.assertNotIn("path rule 'resources/exports/*.csv' matches no file", r.stdout, "it matches payroll.csv")
 
     def test_a_path_rule_hides_a_csv_and_only_the_floor_judges_it(self):
         self.assertIs(kitlib.confidentiality(self.vault, CSV_REL), True)
@@ -197,34 +197,34 @@ class TheFloorDecides(_FloorVault):
                       "a non-Markdown file no rule names is open: it was looked up as `public.csv.md` before")
 
     def test_a_non_markdown_reference_is_not_judged_by_a_note_named_like_it(self):
-        write(self.vault, "08-resources/report.csv", "a,b\n")
-        write(self.vault, "08-resources/report.csv.md", "---\ntype: note\nsensitivity: confidential\n---\n# x\n")
-        self.assertIs(kitlib.confidentiality(self.vault, "08-resources/report.csv"), False, "the CSV, which no rule names")
-        self.assertIs(kitlib.confidentiality(self.vault, "08-resources/report.csv.md"), True, "the note beside it")
+        write(self.vault, "resources/report.csv", "a,b\n")
+        write(self.vault, "resources/report.csv.md", "---\ntype: note\nsensitivity: confidential\n---\n# x\n")
+        self.assertIs(kitlib.confidentiality(self.vault, "resources/report.csv"), False, "the CSV, which no rule names")
+        self.assertIs(kitlib.confidentiality(self.vault, "resources/report.csv.md"), True, "the note beside it")
 
     def test_the_cli_backend_hides_a_csv_from_list_files(self):
-        StubCli.FILES = [CSV_REL, CSV_OPEN_REL, NO_FM_REL, OPEN_REL, "05-people/alex-example.md"]
+        StubCli.FILES = [CSV_REL, CSV_OPEN_REL, NO_FM_REL, OPEN_REL, "people/alex-example.md"]
         g = guarded(self.vault, StubCli(vault_name="v", binary="none", vault_path=str(self.vault)))
         listed = g.list_files()
         self.assertNotIn(CSV_REL, listed)
         self.assertNotIn(NO_FM_REL, listed)
-        self.assertNotIn("05-people/alex-example.md", listed)
+        self.assertNotIn("people/alex-example.md", listed)
         self.assertIn(CSV_OPEN_REL, listed)
         self.assertIn(OPEN_REL, listed)
-        self.assertEqual(g.list_files("08-resources"), [CSV_OPEN_REL])
+        self.assertEqual(g.list_files("resources"), [CSV_OPEN_REL])
 
     def test_the_bridge_refuses_to_read_a_csv_by_any_spelling(self):
         StubCli.FILES = [CSV_REL]
         g = guarded(self.vault, StubCli(vault_name="v", binary="none", vault_path=str(self.vault)))
-        for ref in (CSV_REL, "payroll.csv", "08-Resources/Exports/payroll.csv"):
+        for ref in (CSV_REL, "payroll.csv", "Resources/Exports/payroll.csv"):
             with self.assertRaises(bp.PolicyError, msg=ref):
                 g.read_note(ref)
 
     def test_the_bridge_refuses_a_template_under_a_floor(self):
         # A labelled template carried its `sensitivity` line into the copy; a floor does not, so
         # create_note would copy the template's text into a note nothing hides.
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["90-templates/hr"]\n')
-        write(self.vault, "90-templates/hr/letter.md", "# Letter\n\nLETTER-BODY salary bands\n")
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["templates/hr"]\n')
+        write(self.vault, "templates/hr/letter.md", "# Letter\n\nLETTER-BODY salary bands\n")
         g = guarded(self.vault)
         for spelling in ("hr/letter", "hr/letter.md", "HR/Letter"):
             with self.assertRaisesRegex(bp.PolicyError, "template", msg=spelling):
@@ -236,19 +236,19 @@ class TheFloorDecides(_FloorVault):
         # The kit's own person template says `sensitivity: confidential`; the label travels into the
         # copy, so the copy is hidden as the template is. Refusing it broke the shipped templates.
         g = guarded(self.vault)
-        self.assertIs(kitlib.own_confidentiality(self.vault, "90-templates/person.md"), True, "the fixture")
+        self.assertIs(kitlib.own_confidentiality(self.vault, "templates/person.md"), True, "the fixture")
         g.create_note("00-inbox/new-person", template="person")
         self.assertIs(kitlib.confidentiality(self.vault, "00-inbox/new-person.md"), True)
         with self.assertRaises(bp.PolicyError):
             g.read_note("00-inbox/new-person")
         # A template whose confidentiality cannot be told is refused: its label may be what failed to parse.
-        write(self.vault, "90-templates/broken.md", "---\ntitle: [unclosed\nsensitivity: confidential\n---\nBODY\n")
+        write(self.vault, "templates/broken.md", "---\ntitle: [unclosed\nsensitivity: confidential\n---\nBODY\n")
         with self.assertRaisesRegex(bp.PolicyError, "template"):
             g.create_note("00-inbox/from-broken", template="broken")
         self.assertFalse((self.vault / "00-inbox/from-broken.md").exists())
 
     def test_a_forced_minutes_overwrite_writes_no_label_for_a_floor(self):
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["02-meetings"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["meetings"]\n')
         day = dt.date(2026, 9, 21)
         kitrecon.file_minutes(self.vault, "We met.", "Floor sync", date=day, mode="plain")
         m = kitrecon.file_minutes(self.vault, "We met again.", "Floor sync", date=day, mode="plain", force=True)
@@ -274,87 +274,87 @@ class LinksAndTrashKeepTheFloor(unittest.TestCase):
     def setUp(self):
         self.vault = temp_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, True)
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["05-people"]\n')
-        write(self.vault, "05-people/alice.md", self.PERSON)
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["people"]\n')
+        write(self.vault, "people/alice.md", self.PERSON)
 
     def test_a_link_outside_the_floor_to_a_note_inside_it(self):
-        symlink(self, self.vault / "03-projects/alice.md", Path("../05-people/alice.md"))
-        for ref in ("03-projects/alice.md", "03-projects/alice"):
+        symlink(self, self.vault / "projects/alice.md", Path("../people/alice.md"))
+        for ref in ("projects/alice.md", "projects/alice"):
             self.assertIs(kitlib.confidentiality(self.vault, ref), True, ref)
         hits = guarded(self.vault).search("ALICE-BODY")
         self.assertFalse([h for h in hits if "alice" in h["file"] or "ALICE-BODY" in json.dumps(h)], hits)
-        self.assertNotIn("03-projects/alice", kitlib.build_index(self.vault))
+        self.assertNotIn("projects/alice", kitlib.build_index(self.vault))
 
     def test_a_linked_folder_into_the_floor(self):
-        symlink(self, self.vault / "03-projects/shared", Path("../05-people"))
-        self.assertIs(kitlib.confidentiality(self.vault, "03-projects/shared/alice.md"), True)
+        symlink(self, self.vault / "projects/shared", Path("../people"))
+        self.assertIs(kitlib.confidentiality(self.vault, "projects/shared/alice.md"), True)
 
     def test_a_link_out_of_the_vault_is_judged_by_its_own_path(self):
         outside = self.vault.parent / "elsewhere"
-        write(outside, "05-people/bob.md", "# Bob\n")       # a folder of that name, but not the vault's
-        symlink(self, self.vault / "03-projects/ext", outside)
-        self.assertIs(kitlib.confidentiality(self.vault, "03-projects/ext/05-people/bob.md"), False)
-        symlink(self, self.vault / "05-people/ext", outside)
-        self.assertIs(kitlib.confidentiality(self.vault, "05-people/ext/05-people/bob.md"), True, "the lexical floor")
+        write(outside, "people/bob.md", "# Bob\n")       # a folder of that name, but not the vault's
+        symlink(self, self.vault / "projects/ext", outside)
+        self.assertIs(kitlib.confidentiality(self.vault, "projects/ext/people/bob.md"), False)
+        symlink(self, self.vault / "people/ext", outside)
+        self.assertIs(kitlib.confidentiality(self.vault, "people/ext/people/bob.md"), True, "the lexical floor")
 
     def test_a_note_in_the_trash_keeps_its_floor(self):
-        write(self.vault, ".trash/05-people/alice.md", self.PERSON)
-        self.assertIs(kitlib.confidentiality(self.vault, ".trash/05-people/alice.md"), True)
+        write(self.vault, ".trash/people/alice.md", self.PERSON)
+        self.assertIs(kitlib.confidentiality(self.vault, ".trash/people/alice.md"), True)
         self.assertTrue(kitlib.ConfidentialityPolicy.build(paths=["exports/*.csv"]).covers(".trash/exports/x.csv"))
         with self.assertRaises(bp.PolicyError):
-            guarded(self.vault).read_note(".trash/05-people/alice")
+            guarded(self.vault).read_note(".trash/people/alice")
 
 
 BROKEN = {
     "yaml": "confidentiality: [unclosed\n",
     "top level not a mapping": "- confidentiality\n",
-    "block not a mapping": "confidentiality: 05-people\n",
+    "block not a mapping": "confidentiality: people\n",
     "null block": "confidentiality:\nproviders:\n  search: naive\n",
-    "unknown key": 'confidentiality:\n  confidential_folder: ["05-people"]\n',
-    "not a list": "confidentiality:\n  confidential_folders: 05-people\n",
+    "unknown key": 'confidentiality:\n  confidential_folder: ["people"]\n',
+    "not a list": "confidentiality:\n  confidential_folders: people\n",
     "not strings": "confidentiality:\n  confidential_folders: [2024]\n",
     "absolute": 'confidentiality:\n  confidential_folders: ["/etc"]\n',
     "home": 'confidentiality:\n  confidential_paths: ["~/notes/*.md"]\n',
     "drive": 'confidentiality:\n  confidential_paths: ["C:/vault/x.md"]\n',
     "escapes": 'confidentiality:\n  confidential_folders: ["../elsewhere"]\n',
     "empty entry": 'confidentiality:\n  confidential_paths: ["  "]\n',
-    "folder glob": 'confidentiality:\n  confidential_folders: ["05-people/*"]\n',
+    "folder glob": 'confidentiality:\n  confidential_folders: ["people/*"]\n',
     # A path rule that would silently match nothing, or something else than it says (#120 review).
-    "path rule ends in a slash": 'confidentiality:\n  confidential_paths: ["05-people/"]\n',
+    "path rule ends in a slash": 'confidentiality:\n  confidential_paths: ["people/"]\n',
     "character class": 'confidentiality:\n  confidential_paths: ["exports/[0-9]*.csv"]\n',
     "backslash": 'confidentiality:\n  confidential_paths: ["exports\\\\x.csv"]\n',
     "bang": 'confidentiality:\n  confidential_paths: ["exports/!x.csv"]\n',
     "hash": 'confidentiality:\n  confidential_paths: ["exports/#x.csv"]\n',
     # A key spelt twice: yaml.safe_load keeps the last one, which erased the first.
-    "duplicate key in the block": 'confidentiality:\n  confidential_folders: ["05-people"]\n  confidential_folders: []\n',
-    "duplicate block": ('confidentiality:\n  confidential_folders: ["05-people"]\n'
+    "duplicate key in the block": 'confidentiality:\n  confidential_folders: ["people"]\n  confidential_folders: []\n',
+    "duplicate block": ('confidentiality:\n  confidential_folders: ["people"]\n'
                         'confidentiality:\n  confidential_paths: ["x.csv"]\n'),
     # Near misses of the block's name at the top level protect nothing unless they are refused.
-    "capitalised block": 'Confidentiality:\n  confidential_folders: ["05-people"]\n',
-    "misspelt block": 'confidentialty:\n  confidential_folders: ["05-people"]\n',
-    "key at the top level": 'confidential_folders: ["05-people"]\n',
+    "capitalised block": 'Confidentiality:\n  confidential_folders: ["people"]\n',
+    "misspelt block": 'confidentialty:\n  confidential_folders: ["people"]\n',
+    "key at the top level": 'confidential_folders: ["people"]\n',
     # open_folders (#126): each of these would open more than it says, or nothing at all.
     "open folders empty": "confidentiality:\n  open_folders: []\n",
     "open folders null": "confidentiality:\n  open_folders:\n",
     "open folder dot": 'confidentiality:\n  open_folders: ["."]\n',
     "open folder dot slash": 'confidentiality:\n  open_folders: ["./"]\n',
     "open folder root": 'confidentiality:\n  open_folders: ["/"]\n',
-    "open folder glob": 'confidentiality:\n  open_folders: ["04-areas/*"]\n',
+    "open folder glob": 'confidentiality:\n  open_folders: ["areas/*"]\n',
     "open folder absolute": 'confidentiality:\n  open_folders: ["/etc"]\n',
-    "open folder escapes": 'confidentiality:\n  open_folders: ["04-areas/../../x"]\n',
-    "open folder not a list": "confidentiality:\n  open_folders: 04-areas\n",
-    "open folder is a confidential folder": ('confidentiality:\n  confidential_folders: ["05-people"]\n'
-                                             '  open_folders: ["05-People"]\n'),
-    "open folder under a confidential folder": ('confidentiality:\n  confidential_folders: ["05-people"]\n'
-                                                '  open_folders: ["04-areas", "05-people/team"]\n'),
-    "open folder twice": 'confidentiality:\n  open_folders: ["04-areas", "04-Areas/"]\n',
+    "open folder escapes": 'confidentiality:\n  open_folders: ["areas/../../x"]\n',
+    "open folder not a list": "confidentiality:\n  open_folders: areas\n",
+    "open folder is a confidential folder": ('confidentiality:\n  confidential_folders: ["people"]\n'
+                                             '  open_folders: ["People"]\n'),
+    "open folder under a confidential folder": ('confidentiality:\n  confidential_folders: ["people"]\n'
+                                                '  open_folders: ["areas", "people/team"]\n'),
+    "open folder twice": 'confidentiality:\n  open_folders: ["areas", "Areas/"]\n',
     # Indented one level too little: read as "no policy", the whole vault stayed open (#126 review).
     "open folders at the top level": ('confidentiality:\n  confidential_paths: ["**/salary*"]\n'
-                                      'open_folders: ["04-areas"]\n'),
-    "open folders at the top level, capitalised": 'Open_Folders: ["04-areas"]\n',
-    "open folders at the top level, hyphenated": 'open-folders: ["04-areas"]\n',
-    "open folders at the top level, run together": 'openfolders: ["04-areas"]\n',
-    "confidential folders at the top level, spaced": 'confidential folders: ["05-people"]\n',
+                                      'open_folders: ["areas"]\n'),
+    "open folders at the top level, capitalised": 'Open_Folders: ["areas"]\n',
+    "open folders at the top level, hyphenated": 'open-folders: ["areas"]\n',
+    "open folders at the top level, run together": 'openfolders: ["areas"]\n',
+    "confidential folders at the top level, spaced": 'confidential folders: ["people"]\n',
 }
 
 
@@ -371,7 +371,7 @@ class HubRowsFollowTheFloor(unittest.TestCase):
         return [c.code for c in changes if c.file == kitrecon.PROJECT_HUB]
 
     def test_a_path_rule_removes_the_row(self):
-        set_config(self.vault, 'confidentiality:\n  confidential_paths: ["03-projects/search-relaunch.md"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_paths: ["projects/search-relaunch.md"]\n')
         self.assertIn("hub_confidential_row", self.codes(kitrecon.reconcile(self.vault)))
         kitrecon.reconcile(self.vault, apply=True, today=dt.date(2026, 9, 14))
         self.assertNotIn(self.ROW, (self.vault / kitrecon.PROJECT_HUB).read_text(encoding="utf-8"))
@@ -390,10 +390,10 @@ class HubRowsFollowTheFloor(unittest.TestCase):
 # IndexError, AttributeError, one case per exception class seen. Anywhere in the file, the block
 # cannot be known either.
 UNCONSTRUCTABLE = {
-    "impossible date": 'updated: 2026-02-30\nconfidentiality:\n  confidential_folders: ["05-people"]\n',
-    "bool tag": 'confidentiality:\n  confidential_folders: ["05-people"]\nflag: !!bool maybe\n',
-    "empty int tag": 'confidentiality:\n  confidential_folders: ["05-people"]\ncount: !!int ""\n',
-    "timestamp tag": 'confidentiality:\n  confidential_folders: ["05-people"]\nwhen: !!timestamp 20\n',
+    "impossible date": 'updated: 2026-02-30\nconfidentiality:\n  confidential_folders: ["people"]\n',
+    "bool tag": 'confidentiality:\n  confidential_folders: ["people"]\nflag: !!bool maybe\n',
+    "empty int tag": 'confidentiality:\n  confidential_folders: ["people"]\ncount: !!int ""\n',
+    "timestamp tag": 'confidentiality:\n  confidential_folders: ["people"]\nwhen: !!timestamp 20\n',
 }
 BROKEN.update(UNCONSTRUCTABLE)
 
@@ -412,7 +412,7 @@ class AnUnconstructableValueFailsClosed(unittest.TestCase):
                 set_config(self.vault, text + "#" * len(name))   # a new size each time: the cache keys on it
                 with self.assertRaisesRegex(kitlib.PolicyConfigError, r"^\.okf-vault-kit\.yaml: not valid YAML"):
                     kitlib.confidentiality_policy(self.vault)
-                self.assertIsNone(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"))
+                self.assertIsNone(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"))
 
     def test_the_bridge_and_the_index_hide_everything(self):
         for name, text in UNCONSTRUCTABLE.items():
@@ -423,14 +423,14 @@ class AnUnconstructableValueFailsClosed(unittest.TestCase):
                 with self.assertRaisesRegex(bp.PolicyError, "is broken"):
                     g.search("hybrid search")
                 with self.assertRaises(bp.PolicyError):
-                    g.read_note("07-knowledge/hybrid-search.md")
+                    g.read_note("knowledge/hybrid-search.md")
                 index = kitlib.build_index(self.vault)
-                self.assertNotIn("](07-knowledge/", index)
+                self.assertNotIn("](knowledge/", index)
                 self.assertNotRegex(index, r"(?m)^\* \[")
                 r = run("index", "--vault", str(self.vault))
                 self.assertNotIn("Traceback", r.stderr)
                 self.assertEqual(r.returncode, 0, r.stderr)
-                self.assertNotIn("](07-knowledge/", (self.vault / "index.md").read_text(encoding="utf-8"))
+                self.assertNotIn("](knowledge/", (self.vault / "index.md").read_text(encoding="utf-8"))
 
     def test_validate_reports_it(self):
         set_config(self.vault, UNCONSTRUCTABLE["impossible date"])
@@ -452,7 +452,7 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
                 set_config(self.vault, text + "#" * len(name))   # a new size each time: the cache keys on it
                 with self.assertRaises(kitlib.PolicyConfigError):
                     kitlib.confidentiality_policy(self.vault)
-                self.assertIsNone(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"))
+                self.assertIsNone(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"))
                 self.assertIsNone(kitlib.confidentiality(self.vault, "no/such/note.md"),
                                   "a broken config answers before the no-such-file branch")
 
@@ -460,25 +460,25 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
         cfg = self.vault / kitlib.CONFIG_REL
         cfg.parent.mkdir(parents=True, exist_ok=True)
         cfg.write_bytes("confidentiality:\n  confidential_folders: [\"caf\xe9\"]\n".encode("latin-1"))
-        self.assertIsNone(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), "not UTF-8")
+        self.assertIsNone(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), "not UTF-8")
         cfg.unlink()
         cfg.mkdir()
-        self.assertIsNone(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), "a directory")
+        self.assertIsNone(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), "a directory")
 
     def test_missing_file_or_block_means_no_floors(self):
-        self.assertIs(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), False)
+        self.assertIs(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), False)
         set_config(self.vault, "providers:\n  search: naive\n")
-        self.assertIs(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), False)
+        self.assertIs(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), False)
         set_config(self.vault, "")
-        self.assertIs(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), False)
+        self.assertIs(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), False)
         (self.vault / kitlib.CONFIG_REL).unlink()
         shutil.rmtree(self.vault / ".kit", ignore_errors=True)
         (self.vault / ".kit").write_text("not a folder\n", encoding="utf-8")   # the old place cannot hold one
-        self.assertIs(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), False)
+        self.assertIs(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), False)
 
     def test_the_providers_reader_stays_lenient(self):
         set_config(self.vault, BROKEN["yaml"])
-        self.assertEqual(kitlib.confidentiality(self.vault, "07-knowledge/hybrid-search.md"), None)
+        self.assertEqual(kitlib.confidentiality(self.vault, "knowledge/hybrid-search.md"), None)
         self.assertEqual(kit.kitproviders.read_config(self.vault), {})
 
     def test_readers_hide_everything(self):
@@ -488,13 +488,13 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
         with self.assertRaisesRegex(bp.PolicyError, "is broken"):
             g.search("hybrid search")
         with self.assertRaises(bp.PolicyError):
-            g.read_note("07-knowledge/hybrid-search.md")
+            g.read_note("knowledge/hybrid-search.md")
         self.assertEqual([n for n in g.graph().nodes.values() if n.kind == "note"], [])
         self.assertEqual(g.todos()["tasks"], [])
         index = kitlib.build_index(self.vault)
-        self.assertNotIn("](07-knowledge/", index)
+        self.assertNotIn("](knowledge/", index)
         self.assertNotRegex(index, r"(?m)^\* \[")
-        self.assertTrue(kitlib.is_confidential(self.vault, "07-knowledge/hybrid-search.md"))
+        self.assertTrue(kitlib.is_confidential(self.vault, "knowledge/hybrid-search.md"))
 
     def test_minutes_in_raise_mode_refuse_to_file(self):
         # Every link reads as confidential while the config is broken, so "raise" would write a
@@ -505,18 +505,18 @@ class ABrokenConfigHidesEverything(unittest.TestCase):
         r = run("minutes", str(recap), "--title", "Broken sync", "--vault", str(self.vault), "--date", "2026-09-21")
         self.assertEqual(r.returncode, 2, r.stdout + r.stderr)
         self.assertIn(".okf-vault-kit.yaml", r.stderr)
-        self.assertFalse((self.vault / "02-meetings/2026-09-21-broken-sync.md").exists())
+        self.assertFalse((self.vault / "meetings/2026-09-21-broken-sync.md").exists())
         with self.assertRaisesRegex(ob.BridgeError, r"\.okf-vault-kit\.yaml"):
             ob.FsBackend(self.vault).file_minutes("We met.", "Broken sync", "2026-09-21", mode="raise")
         g = bp.Guarded(ob.FsBackend(self.vault), bp.Policy(audit_path=None, hide_confidential=False), self.vault)
         with self.assertRaisesRegex(ob.BridgeError, r"\.okf-vault-kit\.yaml"):
             g.file_minutes("We met.", "Broken sync", "2026-09-21")
-        self.assertFalse((self.vault / "02-meetings/2026-09-21-broken-sync.md").exists())
+        self.assertFalse((self.vault / "meetings/2026-09-21-broken-sync.md").exists())
         # --keep-open writes no label, so it may still file; the predicate hides the note meanwhile.
         r = run("minutes", str(recap), "--title", "Broken sync", "--vault", str(self.vault), "--date", "2026-09-21",
                 "--keep-open")
         self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        note = kitlib.parse_note(self.vault / "02-meetings/2026-09-21-broken-sync.md", self.vault)
+        note = kitlib.parse_note(self.vault / "meetings/2026-09-21-broken-sync.md", self.vault)
         self.assertNotEqual(str(note.frontmatter.get("sensitivity", "")).lower(), "confidential")
 
     def test_validate_reports_it(self):
@@ -557,8 +557,8 @@ class TheSignatureFollowsTheConfig(unittest.TestCase):
 
     def test_declaring_changing_breaking_and_removing_a_floor_each_change_it(self):
         seen = [self.digest()]
-        for text in ('confidentiality:\n  confidential_folders: ["03-projects"]\n',
-                     'confidentiality:\n  confidential_folders: ["03-projects", "06-decisions"]\n',
+        for text in ('confidentiality:\n  confidential_folders: ["projects"]\n',
+                     'confidentiality:\n  confidential_folders: ["projects", "decisions"]\n',
                      BROKEN["yaml"]):
             set_config(self.vault, text)
             seen.append(self.digest())
@@ -569,7 +569,7 @@ class TheSignatureFollowsTheConfig(unittest.TestCase):
         self.assertEqual(kitgraph.note_set_signature(self.vault), ob.FsBackend(self.vault)._note_set_signature())
 
     def test_graph_query_rebuilds_after_a_floor_is_declared(self):
-        rel = "03-projects/search-relaunch.md"
+        rel = "projects/search-relaunch.md"
         self.assertEqual(run("graph", "build", "--vault", str(self.vault)).returncode, 0)
 
         def ids() -> set[str]:
@@ -578,14 +578,14 @@ class TheSignatureFollowsTheConfig(unittest.TestCase):
             return {row["id"] for row in json.loads(r.stdout)}
 
         self.assertIn(rel, ids())
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["03-projects"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["projects"]\n')
         self.assertNotIn(rel, ids(), "graph query answered from a database built before the floor")
 
     def test_the_bridge_graph_cache_follows_the_config(self):
         g = guarded(self.vault)
-        rel = "03-projects/search-relaunch.md"
+        rel = "projects/search-relaunch.md"
         self.assertIn(rel, g.graph().nodes)
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["03-projects"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["projects"]\n')
         self.assertNotIn(rel, g.graph().nodes)
 
 
@@ -618,7 +618,7 @@ class Parity(_FloorVault):
         self.assertTrue(set(self.PLANTED) <= self.hidden, self.hidden)
         self.assertNotIn(OPEN_REL, self.hidden)
         self.assertNotIn(CSV_OPEN_REL, self.hidden)
-        self.assertTrue({"05-people/alex-example.md", "05-people/sam-example.md"} <= self.hidden)
+        self.assertTrue({"people/alex-example.md", "people/sam-example.md"} <= self.hidden)
 
     def test_the_policy_export(self):
         export = kitagent.policy_export(self.vault)
@@ -692,8 +692,8 @@ class Parity(_FloorVault):
 # The floor fixture again, turned around: three open folders (one spelt in another case than on
 # disk), and inside them the same confidential folder, path rules and label as above. Everything
 # outside them is confidential by default, like the planted note below, which has no label at all.
-OPEN_CONFIG = CONFIG + '  open_folders: ["04-Areas", "07-knowledge", "08-RESOURCES"]\n'
-CONDOR_REL = "03-projects/condor-brief.md"
+OPEN_CONFIG = CONFIG + '  open_folders: ["Areas", "knowledge", "RESOURCES"]\n'
+CONDOR_REL = "projects/condor-brief.md"
 CONDOR = "# Condor brief\n\nCONDOR-BODY kestrel board pack terms.\n\n- [ ] CONDOR-TASK send the kestrel brief — me, due 2026-09-20\n"
 OPEN_MARKERS = (*MARKERS, "condor-brief", "Condor brief", "CONDOR-BODY", "CONDOR-TASK")
 
@@ -713,13 +713,13 @@ class _OpenVault(unittest.TestCase):
 
 class OpenFoldersDecide(_OpenVault):
     def test_outside_every_open_folder_is_confidential(self):
-        for rel in (CONDOR_REL, CONDOR_REL.removesuffix(".md"), "05-people/alex-example.md", "index.md", "log.md",
-                    "Inbox.md", ".okf-vault-kit.yaml", "00-home/no-such-note.md", "", "04-areas-old/x.md", "../x.md"):
+        for rel in (CONDOR_REL, CONDOR_REL.removesuffix(".md"), "people/alex-example.md", "index.md", "log.md",
+                    "Inbox.md", ".okf-vault-kit.yaml", "home/no-such-note.md", "", "areas-old/x.md", "../x.md"):
             self.assertIs(kitlib.confidentiality(self.vault, rel), True, repr(rel))
         self.assertIs(kitlib.own_confidentiality(self.vault, CONDOR_REL), False, "the note itself says nothing")
 
     def test_inside_an_open_folder_the_note_decides(self):
-        for rel in (OPEN_REL, CSV_OPEN_REL, "07-knowledge/hybrid-search.md", "04-AREAS/plover", "./04-areas/x/../plover.md"):
+        for rel in (OPEN_REL, CSV_OPEN_REL, "knowledge/hybrid-search.md", "AREAS/plover", "./areas/x/../plover.md"):
             self.assertIs(kitlib.confidentiality(self.vault, rel), False, rel)
 
     def test_a_label_inside_an_open_folder_still_hides(self):
@@ -732,17 +732,17 @@ class OpenFoldersDecide(_OpenVault):
             self.assertIs(kitlib.confidentiality(self.vault, rel), True, rel)
 
     def test_the_trash_is_outside_every_open_folder(self):
-        # The trash does not record where a file came from: `.trash/04-areas/` may as well be a
-        # deleted `clients/x/04-areas/`. Judged over both forms, as floors are, it stays hidden,
+        # The trash does not record where a file came from: `.trash/areas/` may as well be a
+        # deleted `clients/x/areas/`. Judged over both forms, as floors are, it stays hidden,
         # and an agent's sandbox and hook refuse `.trash/` too.
-        for rel in (".trash/04-areas/old.md", ".trash/03-projects/old.md", ".trash/04-areas/board/old.md"):
+        for rel in (".trash/areas/old.md", ".trash/projects/old.md", ".trash/areas/board/old.md"):
             write(self.vault, rel, "# Old\n")
             self.assertIs(kitlib.confidentiality(self.vault, rel), True, rel)
         pol = kitlib.confidentiality_policy(self.vault)
-        self.assertTrue(pol.outside_open(".trash/04-areas/plover.md"))
-        self.assertTrue(pol.outside_open(".Trash/07-knowledge/x"))
+        self.assertTrue(pol.outside_open(".trash/areas/plover.md"))
+        self.assertTrue(pol.outside_open(".Trash/knowledge/x"))
         trash_open = kitlib.ConfidentialityPolicy.build(open_folders=[".trash"])
-        self.assertTrue(trash_open.outside_open(".trash/03-projects/x.md"), "the origin is judged too")
+        self.assertTrue(trash_open.outside_open(".trash/projects/x.md"), "the origin is judged too")
 
     def test_the_bridge_shows_everything_with_show_confidential(self):
         g = bp.Guarded(ob.FsBackend(self.vault), bp.Policy(audit_path=None, hide_confidential=False), self.vault)
@@ -754,16 +754,16 @@ class OpenFoldersDecide(_OpenVault):
         g = bp.Guarded(ob.FsBackend(self.vault), bp.Policy(audit_path=None), self.vault)
         with self.assertRaisesRegex(bp.PolicyError, "confidential"):
             g.create_note("00-inbox/new-idea", "x")
-        g.create_note("04-areas/new-idea", "x")
-        self.assertTrue((self.vault / "04-areas/new-idea.md").exists())
+        g.create_note("areas/new-idea", "x")
+        self.assertTrue((self.vault / "areas/new-idea.md").exists())
 
     def test_minutes_link_no_person_outside_the_open_folders(self):
-        set_config(self.vault, OPEN_CONFIG.replace('["04-Areas"', '["02-meetings", "04-Areas"'))
+        set_config(self.vault, OPEN_CONFIG.replace('["Areas"', '["meetings", "Areas"'))
         res = guarded(self.vault).file_minutes("Alex Example joined.\nDecision: ship it", "Open sync", "2026-09-21",
                                                people="Sam Example")
-        self.assertNotIn("05-people", json.dumps(res))
+        self.assertNotIn("people/", json.dumps(res))
         body = (self.vault / res["path"]).read_text(encoding="utf-8")
-        self.assertNotIn("05-people", body)
+        self.assertNotIn("people/", body)
         self.assertNotIn("alex-example", body)
 
     def test_hub_rows_outside_the_open_folders_are_removed(self):
@@ -771,11 +771,11 @@ class OpenFoldersDecide(_OpenVault):
                       [c.code for c in kitrecon.reconcile(self.vault) if c.file == kitrecon.PROJECT_HUB])
 
     def test_validate_warns_about_an_open_folder_that_does_not_exist(self):
-        set_config(self.vault, OPEN_CONFIG.replace('"07-knowledge"', '"07-knowlege"'))
+        set_config(self.vault, OPEN_CONFIG.replace('"knowledge"', '"knowlege"'))
         r = run("validate", "--vault", str(self.vault))
-        self.assertIn("warn   .okf-vault-kit.yaml: open folder '07-knowlege' does not exist", r.stdout)
-        self.assertNotIn("open folder '04-Areas'", r.stdout, "matching ignores case")
-        self.assertNotIn("open folder '08-RESOURCES'", r.stdout)
+        self.assertIn("warn   .okf-vault-kit.yaml: open folder 'knowlege' does not exist", r.stdout)
+        self.assertNotIn("open folder 'Areas'", r.stdout, "matching ignores case")
+        self.assertNotIn("open folder 'RESOURCES'", r.stdout)
         self.assertIn("== Confidentiality: floors, path rules and open folders", r.stdout)
 
     def test_validate_does_not_warn_about_labels_outside_the_open_folders(self):
@@ -790,37 +790,37 @@ class OpenFoldersAndLinks(unittest.TestCase):
     def setUp(self):
         self.vault = temp_vault()
         self.addCleanup(shutil.rmtree, self.vault.parent, True)
-        set_config(self.vault, 'confidentiality:\n  open_folders: ["04-areas"]\n')
-        write(self.vault, "05-people/alice.md", "# Alice\n\nALICE-BODY\n")
+        set_config(self.vault, 'confidentiality:\n  open_folders: ["areas"]\n')
+        write(self.vault, "people/alice.md", "# Alice\n\nALICE-BODY\n")
 
     def test_a_link_from_an_open_folder_to_a_note_outside_it(self):
-        symlink(self, self.vault / "04-areas/alice.md", Path("../05-people/alice.md"))
-        for ref in ("04-areas/alice.md", "04-areas/alice"):
+        symlink(self, self.vault / "areas/alice.md", Path("../people/alice.md"))
+        for ref in ("areas/alice.md", "areas/alice"):
             self.assertIs(kitlib.confidentiality(self.vault, ref), True, ref)
         with self.assertRaises(bp.PolicyError):
-            guarded(self.vault).read_note("04-areas/alice")
+            guarded(self.vault).read_note("areas/alice")
         self.assertNotIn("ALICE-BODY", json.dumps(guarded(self.vault).search("ALICE-BODY")))
 
     def test_a_linked_folder_from_an_open_folder_to_outside_it(self):
-        symlink(self, self.vault / "04-areas/people", Path("../05-people"))
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/people/alice.md"), True)
+        symlink(self, self.vault / "areas/people", Path("../people"))
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/people/alice.md"), True)
 
     def test_a_link_from_an_open_folder_out_of_the_vault(self):
         outside = self.vault.parent / "elsewhere"
         write(outside, "bob.md", "# Bob\n")
-        symlink(self, self.vault / "04-areas/ext", outside)
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/ext/bob.md"), True, "not proven inside an open folder")
-        symlink(self, self.vault / "04-areas/bob.md", outside / "bob.md")
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/bob"), True)
+        symlink(self, self.vault / "areas/ext", outside)
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/ext/bob.md"), True, "not proven inside an open folder")
+        symlink(self, self.vault / "areas/bob.md", outside / "bob.md")
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/bob"), True)
 
     def test_a_link_into_an_open_folder_from_outside_is_judged_by_its_own_path_too(self):
-        symlink(self, self.vault / "03-projects/platform.md", Path("../04-areas/platform-engineering.md"))
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/platform-engineering.md"), False)
-        self.assertIs(kitlib.confidentiality(self.vault, "03-projects/platform.md"), True)
+        symlink(self, self.vault / "projects/platform.md", Path("../areas/platform-engineering.md"))
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/platform-engineering.md"), False)
+        self.assertIs(kitlib.confidentiality(self.vault, "projects/platform.md"), True)
 
     def test_a_link_inside_the_open_folder(self):
-        symlink(self, self.vault / "04-areas/pe.md", Path("platform-engineering.md"))
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/pe.md"), False)
+        symlink(self, self.vault / "areas/pe.md", Path("platform-engineering.md"))
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/pe.md"), False)
 
 
 class OpenFolderConfigErrors(unittest.TestCase):
@@ -842,26 +842,26 @@ class OpenFolderConfigErrors(unittest.TestCase):
         self.assertIn("is a pattern", self.error(BROKEN["open folder glob"]))
         self.assertIn("must be relative to the vault", self.error(BROKEN["open folder absolute"]))
         self.assertIn("must not use `..`", self.error(BROKEN["open folder escapes"]))
-        self.assertIn("at or under the confidential folder '05-people'",
+        self.assertIn("at or under the confidential folder 'people'",
                       self.error(BROKEN["open folder is a confidential folder"]))
-        self.assertIn("'05-people/team' lies at or under the confidential folder '05-people'",
+        self.assertIn("'people/team' lies at or under the confidential folder 'people'",
                       self.error(BROKEN["open folder under a confidential folder"]))
-        self.assertIn("lists '04-Areas' twice", self.error(BROKEN["open folder twice"]))
+        self.assertIn("lists 'Areas' twice", self.error(BROKEN["open folder twice"]))
         for name in ("open folders at the top level", "open folders at the top level, capitalised"):
             self.assertIn("look like the confidentiality block", self.error(BROKEN[name]), name)
 
     def test_a_confidential_folder_inside_an_open_one_is_fine(self):
-        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["04-areas/hr"]\n  open_folders: ["04-areas"]\n')
+        set_config(self.vault, 'confidentiality:\n  confidential_folders: ["areas/hr"]\n  open_folders: ["areas"]\n')
         pol = kitlib.confidentiality_policy(self.vault)
-        self.assertEqual(pol.open_folders, ("04-areas",))
-        self.assertEqual(pol.declared_open_folders, ("04-areas",))
-        self.assertIs(kitlib.confidentiality(self.vault, "04-areas/hr/x.md"), True)
+        self.assertEqual(pol.open_folders, ("areas",))
+        self.assertEqual(pol.declared_open_folders, ("areas",))
+        self.assertIs(kitlib.confidentiality(self.vault, "areas/hr/x.md"), True)
 
     def test_the_declared_spelling_is_kept(self):
-        set_config(self.vault, 'confidentiality:\n  open_folders: ["./04-Areas/", "07-knowledge\\\\notes"]\n')
+        set_config(self.vault, 'confidentiality:\n  open_folders: ["./Areas/", "knowledge\\\\notes"]\n')
         pol = kitlib.confidentiality_policy(self.vault)
-        self.assertEqual(pol.declared_open_folders, ("04-Areas", "07-knowledge/notes"))
-        self.assertEqual(pol.open_folders, ("04-areas", "07-knowledge/notes"))
+        self.assertEqual(pol.declared_open_folders, ("Areas", "knowledge/notes"))
+        self.assertEqual(pol.open_folders, ("areas", "knowledge/notes"))
 
 
 class OpenFoldersChangeTheSignature(unittest.TestCase):
@@ -874,17 +874,17 @@ class OpenFoldersChangeTheSignature(unittest.TestCase):
             return kitgraph.signature_digest(kitgraph.note_set_signature(self.vault))
 
         seen = [digest()]
-        for text in ('confidentiality:\n  open_folders: ["04-areas"]\n',
-                     'confidentiality:\n  open_folders: ["04-areas", "07-knowledge"]\n'):
+        for text in ('confidentiality:\n  open_folders: ["areas"]\n',
+                     'confidentiality:\n  open_folders: ["areas", "knowledge"]\n'):
             set_config(self.vault, text)
             seen.append(digest())
         self.assertEqual(len(set(seen)), 3, "each config state has its own signature")
 
     def test_the_bridge_graph_cache_follows_open_folders(self):
         g = guarded(self.vault)
-        rel = "03-projects/search-relaunch.md"
+        rel = "projects/search-relaunch.md"
         self.assertIn(rel, g.graph().nodes)
-        set_config(self.vault, 'confidentiality:\n  open_folders: ["04-areas"]\n')
+        set_config(self.vault, 'confidentiality:\n  open_folders: ["areas"]\n')
         self.assertNotIn(rel, g.graph().nodes)
 
 
@@ -904,10 +904,10 @@ class OpenParity(Parity):
 
     def test_everything_outside_the_open_folders_is_hidden(self):
         for rel in self.rels:
-            if not rel.lower().startswith(("04-areas/", "07-knowledge/", "08-resources/")):
+            if not rel.lower().startswith(("areas/", "knowledge/", "resources/")):
                 self.assertIn(rel, self.hidden)
         self.assertIn("index.md", self.hidden)
-        self.assertIn("07-knowledge/hybrid-search.md", set(self.rels) - self.hidden)
+        self.assertIn("knowledge/hybrid-search.md", set(self.rels) - self.hidden)
 
 
 if __name__ == "__main__":
