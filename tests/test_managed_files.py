@@ -330,7 +330,7 @@ class NothingChangesUnseen(unittest.TestCase):
     """What an older kit would misread, or an upgrade would miss, has to be decided by whoever changes it."""
 
     # Yours from the first day: a start for your notes, examples, and settings Obsidian rewrites itself.
-    USERS = re.compile(r"\.obsidian/|home/[^/]+\.md$|(?:journal|meetings|projects|areas|people|decisions|knowledge|resources|archive)/|Inbox\.md$|index\.md$|log\.md$")
+    USERS = re.compile(r"\.obsidian/|home/[^/]+\.md$|(?:journal|meetings|projects|areas|people|decisions|knowledge|resources|archive)/|index\.md$|log\.md$")
 
     def test_every_file_of_the_template_is_the_kits_or_the_users(self):
         own = set(kitupgrade.own_files(VAULT))

@@ -22,6 +22,7 @@ collections:
     includeByDefault: true
     context:
       "/": "Working vault (OKF bundle)"
+      "/inbox": "Not filed yet: raw captures, unchecked"
       "/journal": "Daily, weekly, monthly and quarterly journal — raw material, chronological"
       "/meetings": "Meeting notes: outcomes, decisions, actions"
       "/projects": "Project notes with health, milestone, update log; projects.md = one-liners"

@@ -267,11 +267,6 @@ class RootCaptureAndPrivateFolders(unittest.TestCase):
     def tearDown(self):
         shutil.rmtree(self.vault.parent, ignore_errors=True)
 
-    def test_template_ships_a_raw_root_inbox(self):
-        inbox = VAULT / "Inbox.md"
-        self.assertTrue(inbox.exists(), "the template vault must carry a root Inbox.md")
-        self.assertIsNone(kitlib.parse_note(inbox, VAULT).frontmatter, "the inbox is raw capture: no frontmatter")
-
     def test_raw_root_inbox_validates_and_stays_out_of_the_index(self):
         (self.vault / "Inbox.md").write_text("# Inbox\n\n- ring the dentist\n", encoding="utf-8", newline="\n")
         rep = kitlib.validate_okf(self.vault)

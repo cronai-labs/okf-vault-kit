@@ -226,6 +226,13 @@ def is_raw_root(rel: str) -> bool:
     return rel in RAW_ROOT_FILENAMES
 
 
+def is_capture(layout: Layout, rel: str) -> bool:
+    """A file in the inbox folder that nobody filed yet: any name, any form, no front matter needed (#113). Like the raw
+    `Inbox.md` it is exempt from the note checks and not in `index.md`, and no graph or hub takes it for a project or a person.
+    Search finds it and its tasks count. The inbox's own README is a note like any other."""
+    return layout.holds("inbox", rel) and rel != f"{layout['inbox']}/README.md"
+
+
 def _visible(rel: Path) -> bool:
     """False for a vault-relative path that sits inside a private directory."""
     return not any(is_private_dir(part) for part in rel.parts[:-1]) and rel.name not in IGNORED_DIRS
@@ -422,11 +429,14 @@ def validate_okf(root: Path) -> Report:
         rep.errors.append(f"{rel}: not valid UTF-8 — every tool skips it, so the note is invisible to "
                           "search, the graph and todos; re-save it as UTF-8")
     tdir = template_folder(Path(root))[0]   # a broken config is check_links' finding
-    daily = daily_notes_folder(Path(root))
+    daily, layout = daily_notes_folder(Path(root)), vault_layout(root)
     for note in load_vault(Path(root)):
         rep.checked += 1
         if note.path.name in RESERVED_FILENAMES:
             check_reserved(note, rep)
+        elif is_capture(layout, note.rel):
+            if note.fm_error:                  # its `sensitivity` cannot be read either
+                rep.errors.append(f"{note.rel}: {note.fm_error}")
         elif not is_raw_root(note.rel):
             check_concept(note, rep, tdir)
             check_day_note_placement(note, rep, Path(root), daily)
@@ -493,8 +503,11 @@ def check_links(root: Path) -> Report:
     tdir, config_error = template_folder(root)
     if config_error:
         rep.errors.append(config_error)
+    layout = vault_layout(root)
     for path in iter_markdown(root):
         rel = path.relative_to(root).as_posix()
+        if is_capture(layout, rel):
+            continue          # its links are as the outside world wrote them
         raw_text = read_text(path)
         if raw_text is None:
             continue          # validate_okf already reports it; a second finding would only repeat
@@ -554,9 +567,10 @@ def build_index(root: Path, title: str = "Vault index") -> str:
     root = Path(root)
     sections: dict[str, list[tuple[str, str, str]]] = {}
     hidden = 0
+    layout = vault_layout(root)
     for path in iter_markdown(root):
         rel = path.relative_to(root)
-        if path.name in RESERVED_FILENAMES or is_raw_root(rel.as_posix()):
+        if path.name in RESERVED_FILENAMES or is_raw_root(rel.as_posix()) or is_capture(layout, rel.as_posix()):
             continue
         try:
             note = parse_note(path, root)

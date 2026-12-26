@@ -20,7 +20,8 @@ The vault is a directory of Markdown files with YAML frontmatter. Obsidian rende
 These are the names `init` gives. Vaults made with a kit up to 0.4 have numbers in front, and both kinds stay supported; [`kit.py layout`](tools.md#plain-folder-names) changes one into the other, links included. The kit goes by what a folder is for, so you may also give one a name of your own if you [say so in the config](tools.md#folder-roles-your-own-folder-names); that does not rewrite the links to it.
 
 ```text
-home/       home · dashboard · inbox · priorities · open-actions · bases/*.base
+home/       home · dashboard · priorities · open-actions · bases/*.base
+inbox/      README.md (the rules) · anything, until it is filed
 journal/    daily/YYYY/MM/ · weekly/ · monthly/YYYY-MM.md · quarterly/
 meetings/   YYYY-MM-DD-topic.md
 projects/   projects.md (one-liners) · one note per project
@@ -35,6 +36,18 @@ system/     conventions · ai-workflows · getting-started
 index.md    generated OKF index (kit.py index)
 log.md      OKF update log (kit.py log)
 ```
+
+## The inbox
+
+`inbox/` takes anything under any name: a quick note without front matter, a PDF, a photo, a voice memo, an export. On a phone, save into it through the app that syncs the vault. What lies there is not a note yet:
+
+- `validate --strict` asks nothing of it. Only a header that is there and cannot be read is reported, since nobody can tell then whether it says `confidential`.
+- It is not in `index.md`, the graph, the project list or the decision log. Search finds the notes, and their tasks count in `todos`.
+- **An agent that uses the bridge can read the notes**, since a capture says nothing about its sensitivity. If confidential ones arrive this way, make the folder confidential: `confidential_folders: ["inbox"]` ([security.md](security.md)).
+
+`inbox/README.md` says how this vault files things: where, under which name, and what to ask first. It is yours. `init` and `upgrade` write it if it is not there and never change it. Its front matter names the inboxes (`inboxes:`, tag `inbox-readme`), so that a tool can find them.
+
+A tool that can only append lines to a note at a fixed path gets a raw `Inbox.md` at the root with `init --root-inbox`. One that is there already stays valid.
 
 ## Properties
 

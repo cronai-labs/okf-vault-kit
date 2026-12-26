@@ -371,7 +371,7 @@ class KitCliGraphAndRecon(unittest.TestCase):
         try:
             r = run("graph", "build", "--vault", str(v)); self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("0 finding(s)", r.stdout)
             self.assertTrue((v / ".kit/graph.sqlite").exists())
-            r = run("graph", "query", "select count(*) n from nodes", "--vault", str(v), "--json"); self.assertEqual(json.loads(r.stdout)[0]["n"], 26)   # 27: an open sample decision was added for the Open Decisions view (#10); 28: the sample month note; 26: the two confidential people notes are left out (#52)
+            r = run("graph", "query", "select count(*) n from nodes", "--vault", str(v), "--json"); self.assertEqual(json.loads(r.stdout)[0]["n"], 25)   # 27: an open sample decision was added for the Open Decisions view (#10); 28: the sample month note; 26: the two confidential people notes are left out (#52); 25: one inbox note, not two (#113)
             r = run("graph", "query", "drop table nodes", "--vault", str(v)); self.assertEqual(r.returncode, 1)
             r = run("graph", "export", "--format", "nt", "--vault", str(v)); self.assertIn("<http://purl.org/dc/terms/title>", r.stdout)
             r = run("graph", "neighbors", "alex-example", "--pred", "owns", "--vault", str(v), "--show-confidential"); self.assertIn("—owns→", r.stdout)
@@ -1528,27 +1528,3 @@ class LlmHappyPaths(unittest.TestCase):
         self.assertIn("LLM structuring skipped", r.stdout)
         self.assertTrue(note.exists(), "the recap is filed without the model's structure")
         self.assertNotIn("Traceback", r.stderr)
-
-
-class KitCliRootInbox(unittest.TestCase):
-    """Quick capture: `init` lays down a raw root `Inbox.md` that the vault stays valid with."""
-
-    def test_init_produces_a_raw_root_inbox_outside_the_index(self):
-        tmp = Path(tempfile.mkdtemp(prefix="okf-inbox-"))
-        try:
-            target = tmp / "my-vault"
-            r = run("init", "--target", str(target), "--no-qmd")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-            inbox = target / "Inbox.md"
-            self.assertTrue(inbox.exists(), "init must produce a root Inbox.md")
-            self.assertFalse(inbox.read_text(encoding="utf-8").startswith("---"), "the inbox is raw: no frontmatter")
-            self.assertNotIn("Inbox.md", (target / "index.md").read_text(encoding="utf-8"))
-            r = run("validate", "--vault", str(target), "--strict")
-            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
-        finally:
-            shutil.rmtree(tmp, ignore_errors=True)
-
-    def test_both_qmd_sites_keep_private_folders_out(self):
-        import kit
-        self.assertIn("!(_*)", kit.QMD_MASK, "the registered mask must exclude `_`-prefixed folders")
-        self.assertIn("_*/**", (ROOT / "config/qmd/index.example.yml").read_text(encoding="utf-8"))

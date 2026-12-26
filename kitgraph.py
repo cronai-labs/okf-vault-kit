@@ -622,13 +622,14 @@ def _iso(value: Any) -> str:
 
 
 def graph_notes(vault: Path) -> list[kitlib.Note]:
-    """The notes the graph is built from: every note but the reserved files and the template folder.
+    """The notes the graph is built from: every note but the reserved files, the template folder and what waits in the inbox.
 
     `fix_property_aliases` walks the same list, so it renames exactly what `property_alias` names.
     """
-    tdir = kitlib.template_folder(vault)[0]
+    tdir, layout = kitlib.template_folder(vault)[0], kitlib.vault_layout(vault)
     return [n for n in kitlib.load_vault(vault)
-            if n.path.name not in kitlib.RESERVED_FILENAMES and not kitlib.in_template_dir(n.rel, tdir)]
+            if n.path.name not in kitlib.RESERVED_FILENAMES and not kitlib.in_template_dir(n.rel, tdir)
+            and not kitlib.is_capture(layout, n.rel)]
 
 
 @dataclass
